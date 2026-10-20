@@ -10,6 +10,7 @@ import (
 
 	"trade-hub/internal/account"
 	"trade-hub/internal/broker"
+	"trade-hub/internal/broker/angel"
 	"trade-hub/internal/broker/paper"
 	"trade-hub/internal/bus"
 	"trade-hub/internal/config"
@@ -37,7 +38,7 @@ func main() {
 }
 
 func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
-	brokers, err := newBrokers(cfg.Brokers, log)
+	brokers, err := newBrokers(ctx, cfg.Brokers, log)
 	if err != nil {
 		return err
 	}
@@ -97,10 +98,12 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	return nil
 }
 
-func newBrokers(names []string, log *slog.Logger) (broker.Registry, error) {
+func newBrokers(ctx context.Context, names []string, log *slog.Logger) (broker.Registry, error) {
 	reg := broker.Registry{}
 	for _, name := range names {
 		switch name {
+		case "angel":
+			reg[name] = angel.New(ctx, log)
 		case "paper":
 			reg[name] = paper.New()
 		default:

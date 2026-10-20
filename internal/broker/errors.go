@@ -4,6 +4,7 @@ import "errors"
 
 const (
 	CodeSessionExpired = "SESSION_EXPIRED"
+	CodeCredentials    = "INVALID_CREDENTIALS"
 	CodeRejected       = "BROKER_REJECTED"
 	CodeUnavailable    = "BROKER_UNAVAILABLE"
 	CodeRateLimited    = "BROKER_RATE_LIMITED"
@@ -21,6 +22,8 @@ func (e *Error) Error() string { return e.message }
 func (e *Error) Code() string { return e.code }
 
 func SessionExpired(message string) error { return &Error{CodeSessionExpired, message} }
+
+func BadCredentials(message string) error { return &Error{CodeCredentials, message} }
 
 func Refused(message string) error { return &Error{CodeRejected, message} }
 

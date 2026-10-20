@@ -218,7 +218,8 @@ func outcome(err error) (broker.Status, string) {
 	case broker.Is(err, broker.CodeRejected):
 		return broker.Rejected, err.Error()
 	case broker.Is(err, broker.CodeInvalid), broker.Is(err, broker.CodeNotFound),
-		broker.Is(err, broker.CodeRateLimited), broker.Is(err, broker.CodeSessionExpired):
+		broker.Is(err, broker.CodeRateLimited), broker.Is(err, broker.CodeSessionExpired),
+		broker.Is(err, broker.CodeCredentials):
 		return Failed, err.Error()
 	default:
 		return Unknown, "The broker did not confirm this order in time. Checking its order book."

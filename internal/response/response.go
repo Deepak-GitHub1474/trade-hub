@@ -3,14 +3,13 @@ package response
 import "errors"
 
 const (
-	CodeBadRequest         = "BAD_REQUEST"
-	CodeNotFound           = "NOT_FOUND"
-	CodeConflict           = "CONFLICT"
-	CodeInvalidOrder       = "INVALID_ORDER"
-	CodeInvalidCredentials = "INVALID_CREDENTIALS"
-	CodeRateLimited        = "RATE_LIMITED"
-	CodeTradingPaused      = "TRADING_PAUSED"
-	CodeInternal           = "INTERNAL"
+	CodeBadRequest    = "BAD_REQUEST"
+	CodeNotFound      = "NOT_FOUND"
+	CodeConflict      = "CONFLICT"
+	CodeInvalidOrder  = "INVALID_ORDER"
+	CodeRateLimited   = "RATE_LIMITED"
+	CodeTradingPaused = "TRADING_PAUSED"
+	CodeInternal      = "INTERNAL"
 )
 
 type Envelope struct {

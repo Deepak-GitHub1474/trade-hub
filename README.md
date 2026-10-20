@@ -1,0 +1,47 @@
+# trade-hub
+
+Broker accounts, orders, portfolio and live order updates over NATS.
+
+## Run locally
+
+```sh
+cp .env.example .env
+openssl rand -base64 32
+docker compose up -d nats mongo redis
+set -a; . ./.env; set +a; go run ./cmd/trade-hub
+```
+
+Put the generated key in `ENCRYPTION_KEY`. Set `BROKERS=angel,paper` to enable the paper broker.
+
+## Subjects
+
+Request/reply. Every reply is `{success, message, data}`; failures carry `data.code`.
+
+| Subject | Body |
+| --- | --- |
+| `trade.account.link` | `user_id, broker, label, credentials` |
+| `trade.account.list` | `user_id` |
+| `trade.account.unlink` | `user_id, account_id` |
+| `trade.order.place` | `user_id, account_id, client_order_id, token, side, product, type, quantity, price, trigger_price` |
+| `trade.order.modify` | `user_id, account_id, order_id, token, side, product, type, quantity, price, trigger_price` |
+| `trade.order.cancel` | `user_id, account_id, order_id, type` |
+| `trade.order.list` | `user_id, account_id` |
+| `trade.order.history` | `user_id, account_id, before, limit` |
+| `trade.portfolio.positions` | `user_id, account_id` |
+| `trade.portfolio.holdings` | `user_id, account_id` |
+| `trade.portfolio.funds` | `user_id, account_id` |
+| `trade.stream.lease` | `user_id` |
+| `trade.health` | `{}` |
+
+An empty `account_id` uses the user's first account. Order updates are published on `trade.update.<user_id>` while a stream lease is active; renew it every two minutes.
+
+Tokens: `NSE:EQ:RELIANCE`, `NFO:FUT:NIFTY:20261027`, `NFO:OPT:NIFTY:20261027:25000:CE`.
+
+## Credentials
+
+| Broker | Fields |
+| --- | --- |
+| `angel` | `client_id, api_key, mpin, totp_secret` |
+| `paper` | `client_id` |
+
+Angel One accepts orders only from the static IP registered on the SmartAPI app.

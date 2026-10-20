@@ -22,6 +22,7 @@ import (
 const (
 	loginTimeout  = 15 * time.Second
 	loginCooldown = time.Minute
+	refusedPause  = time.Hour
 	maxLabel      = 40
 )
 
@@ -181,7 +182,7 @@ func (s *Service) login(ctx context.Context, a Account, b broker.Broker) (broker
 		return broker.Session{}, err
 	}
 	if !ok {
-		return broker.Session{}, broker.SessionExpired("Broker login is cooling down after a failed attempt. Try again in a minute.")
+		return broker.Session{}, broker.SessionExpired("Broker login is paused after a failed attempt. Re-link the account if your login details changed.")
 	}
 	plain, err := s.vault.Open(a.Credentials, s.bind(a))
 	if err != nil {
@@ -196,6 +197,9 @@ func (s *Service) login(ctx context.Context, a Account, b broker.Broker) (broker
 	sess, err := b.Login(loginCtx, creds)
 	if err != nil {
 		s.log.Warn("broker login failed", "account_id", a.ID.Hex(), "broker", a.Broker, "err", err)
+		if broker.Is(err, broker.CodeCredentials) {
+			s.redis.Expire(ctx, cooldownKey(a.ID.Hex()), refusedPause)
+		}
 		return broker.Session{}, err
 	}
 	s.redis.Del(ctx, cooldownKey(a.ID.Hex()))

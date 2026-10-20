@@ -34,7 +34,7 @@ func (p *Paper) Name() string { return "paper" }
 func (p *Paper) Login(_ context.Context, creds broker.Credentials) (broker.Session, error) {
 	id := strings.TrimSpace(creds["client_id"])
 	if id == "" {
-		return broker.Session{}, broker.Invalid("Paper accounts need a client_id.")
+		return broker.Session{}, broker.BadCredentials("Paper accounts need a client_id.")
 	}
 	return broker.Session{Token: "paper:" + id, ExpiresAt: time.Now().Add(24 * time.Hour)}, nil
 }
