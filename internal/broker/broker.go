@@ -1,0 +1,156 @@
+package broker
+
+import (
+	"context"
+	"fmt"
+	"time"
+)
+
+type (
+	Side      string
+	Product   string
+	OrderType string
+	Status    string
+)
+
+const (
+	Buy  Side = "BUY"
+	Sell Side = "SELL"
+
+	MIS  Product = "MIS"
+	CNC  Product = "CNC"
+	NRML Product = "NRML"
+
+	Market    OrderType = "MARKET"
+	Limit     OrderType = "LIMIT"
+	StopLimit OrderType = "SL"
+	StopMkt   OrderType = "SL-M"
+
+	Open           Status = "OPEN"
+	TriggerPending Status = "TRIGGER_PENDING"
+	Complete       Status = "COMPLETE"
+	Cancelled      Status = "CANCELLED"
+	Rejected       Status = "REJECTED"
+)
+
+const (
+	KindEquity = "EQ"
+	KindFuture = "FUT"
+	KindOption = "OPT"
+)
+
+type Credentials map[string]string
+
+type Session struct {
+	Token     string    `json:"token"`
+	Key       string    `json:"key"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+type Instrument struct {
+	Token       string
+	Exchange    string
+	Kind        string
+	Symbol      string
+	BrokerToken string
+	LotSize     int
+	TickSize    float64
+}
+
+type Order struct {
+	Tag          string
+	Instrument   Instrument
+	Side         Side
+	Product      Product
+	Type         OrderType
+	Quantity     int
+	Price        float64
+	TriggerPrice float64
+}
+
+type Modify struct {
+	OrderID string
+	Order
+}
+
+type Cancel struct {
+	OrderID string
+	Type    OrderType
+}
+
+type OrderStatus struct {
+	OrderID        string    `json:"order_id"`
+	Tag            string    `json:"tag,omitempty"`
+	Token          string    `json:"token,omitempty"`
+	Exchange       string    `json:"exchange"`
+	Symbol         string    `json:"symbol"`
+	Side           Side      `json:"side"`
+	Product        Product   `json:"product"`
+	Type           OrderType `json:"type"`
+	Quantity       int       `json:"quantity"`
+	FilledQuantity int       `json:"filled_quantity"`
+	Price          float64   `json:"price"`
+	TriggerPrice   float64   `json:"trigger_price"`
+	AveragePrice   float64   `json:"average_price"`
+	Status         Status    `json:"status"`
+	Message        string    `json:"message,omitempty"`
+	UpdatedAt      time.Time `json:"updated_at"`
+}
+
+type Position struct {
+	Token        string  `json:"token,omitempty"`
+	Exchange     string  `json:"exchange"`
+	Symbol       string  `json:"symbol"`
+	Product      Product `json:"product"`
+	Quantity     int     `json:"quantity"`
+	BuyQuantity  int     `json:"buy_quantity"`
+	SellQuantity int     `json:"sell_quantity"`
+	BuyPrice     float64 `json:"buy_price"`
+	SellPrice    float64 `json:"sell_price"`
+	AveragePrice float64 `json:"average_price"`
+	LastPrice    float64 `json:"last_price"`
+	Realised     float64 `json:"realised"`
+	Unrealised   float64 `json:"unrealised"`
+}
+
+type Holding struct {
+	Token        string  `json:"token,omitempty"`
+	Exchange     string  `json:"exchange"`
+	Symbol       string  `json:"symbol"`
+	ISIN         string  `json:"isin"`
+	Quantity     int     `json:"quantity"`
+	T1Quantity   int     `json:"t1_quantity"`
+	AveragePrice float64 `json:"average_price"`
+	LastPrice    float64 `json:"last_price"`
+	ClosePrice   float64 `json:"close_price"`
+	PnL          float64 `json:"pnl"`
+}
+
+type Funds struct {
+	Available float64 `json:"available"`
+	Used      float64 `json:"used"`
+	Total     float64 `json:"total"`
+}
+
+type Broker interface {
+	Name() string
+	Login(ctx context.Context, creds Credentials) (Session, error)
+	Instrument(ctx context.Context, token string) (Instrument, error)
+	Place(ctx context.Context, s Session, o Order) (string, error)
+	Modify(ctx context.Context, s Session, m Modify) error
+	Cancel(ctx context.Context, s Session, c Cancel) error
+	Orders(ctx context.Context, s Session) ([]OrderStatus, error)
+	Positions(ctx context.Context, s Session) ([]Position, error)
+	Holdings(ctx context.Context, s Session) ([]Holding, error)
+	Funds(ctx context.Context, s Session) (Funds, error)
+	Stream(ctx context.Context, s Session, onUpdate func(OrderStatus)) error
+}
+
+type Registry map[string]Broker
+
+func (r Registry) Get(name string) (Broker, error) {
+	if b, ok := r[name]; ok {
+		return b, nil
+	}
+	return nil, Invalid(fmt.Sprintf("Broker %q is not supported.", name))
+}

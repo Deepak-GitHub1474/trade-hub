@@ -1,0 +1,266 @@
+package account
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/redis/go-redis/v9"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
+	"golang.org/x/sync/singleflight"
+
+	"trade-hub/internal/broker"
+	"trade-hub/internal/response"
+)
+
+const (
+	loginTimeout  = 15 * time.Second
+	loginCooldown = time.Minute
+	maxLabel      = 40
+)
+
+var userIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+
+type Service struct {
+	repo    *Repository
+	vault   *Vault
+	brokers broker.Registry
+	redis   *redis.Client
+	log     *slog.Logger
+	logins  singleflight.Group
+}
+
+func NewService(repo *Repository, vault *Vault, brokers broker.Registry, rdb *redis.Client, log *slog.Logger) *Service {
+	return &Service{repo: repo, vault: vault, brokers: brokers, redis: rdb, log: log.With("module", "account")}
+}
+
+func (s *Service) Link(ctx context.Context, req LinkRequest) (View, error) {
+	clientID := strings.TrimSpace(req.Credentials["client_id"])
+	if err := checkUser(req.UserID); err != nil {
+		return View{}, err
+	}
+	switch {
+	case clientID == "":
+		return View{}, response.New(response.CodeBadRequest, "credentials.client_id is required.")
+	case len(req.Label) > maxLabel:
+		return View{}, response.New(response.CodeBadRequest, fmt.Sprintf("Label can be at most %d characters.", maxLabel))
+	}
+	b, err := s.brokers.Get(strings.ToLower(req.Broker))
+	if err != nil {
+		return View{}, err
+	}
+	loginCtx, cancel := context.WithTimeout(ctx, loginTimeout)
+	defer cancel()
+	sess, err := b.Login(loginCtx, req.Credentials)
+	if err != nil {
+		return View{}, err
+	}
+	now := time.Now().UTC()
+	acc := Account{
+		ID: bson.NewObjectID(), UserID: req.UserID, Broker: b.Name(), ClientID: clientID,
+		Label: strings.TrimSpace(req.Label), CreatedAt: now, UpdatedAt: now,
+	}
+	plain, err := json.Marshal(req.Credentials)
+	if err != nil {
+		return View{}, err
+	}
+	if acc.Credentials, err = s.vault.Seal(plain, s.bind(acc)); err != nil {
+		return View{}, err
+	}
+	if err := s.repo.Insert(ctx, acc); err != nil {
+		if mongo.IsDuplicateKeyError(err) {
+			return View{}, response.New(response.CodeConflict, "This broker account is already linked.")
+		}
+		return View{}, err
+	}
+	s.store(ctx, acc, sess)
+	s.log.Info("account linked", "user_id", acc.UserID, "account_id", acc.ID.Hex(), "broker", acc.Broker)
+	return acc.View(), nil
+}
+
+func (s *Service) List(ctx context.Context, userID string) ([]View, error) {
+	accounts, err := s.Accounts(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]View, len(accounts))
+	for i, a := range accounts {
+		out[i] = a.View()
+	}
+	return out, nil
+}
+
+func (s *Service) Accounts(ctx context.Context, userID string) ([]Account, error) {
+	if err := checkUser(userID); err != nil {
+		return nil, err
+	}
+	return s.repo.List(ctx, userID)
+}
+
+func (s *Service) Unlink(ctx context.Context, userID, accountID string) error {
+	if err := checkUser(userID); err != nil {
+		return err
+	}
+	id, err := parseID(accountID)
+	if err != nil {
+		return err
+	}
+	if err := s.repo.Delete(ctx, userID, id); err != nil {
+		return notFound(err)
+	}
+	s.redis.Del(ctx, sessionKey(accountID))
+	s.log.Info("account unlinked", "user_id", userID, "account_id", accountID)
+	return nil
+}
+
+func (s *Service) Resolve(ctx context.Context, userID, accountID string) (Account, error) {
+	if err := checkUser(userID); err != nil {
+		return Account{}, err
+	}
+	if accountID == "" {
+		a, err := s.repo.First(ctx, userID)
+		return a, notFound(err)
+	}
+	id, err := parseID(accountID)
+	if err != nil {
+		return Account{}, err
+	}
+	a, err := s.repo.Find(ctx, userID, id)
+	return a, notFound(err)
+}
+
+func (s *Service) Broker(a Account) (broker.Broker, error) {
+	return s.brokers.Get(a.Broker)
+}
+
+func (s *Service) WithSession(ctx context.Context, a Account, call func(broker.Broker, broker.Session) error) error {
+	b, err := s.Broker(a)
+	if err != nil {
+		return err
+	}
+	sess, err := s.session(ctx, a, b)
+	if err != nil {
+		return err
+	}
+	err = call(b, sess)
+	if !broker.Is(err, broker.CodeSessionExpired) {
+		return err
+	}
+	s.redis.Del(ctx, sessionKey(a.ID.Hex()))
+	if sess, err = s.session(ctx, a, b); err != nil {
+		return err
+	}
+	return call(b, sess)
+}
+
+func (s *Service) session(ctx context.Context, a Account, b broker.Broker) (broker.Session, error) {
+	if sess, ok := s.cached(ctx, a); ok {
+		return sess, nil
+	}
+	v, err, _ := s.logins.Do(a.ID.Hex(), func() (any, error) {
+		if sess, ok := s.cached(ctx, a); ok {
+			return sess, nil
+		}
+		return s.login(ctx, a, b)
+	})
+	if err != nil {
+		return broker.Session{}, err
+	}
+	return v.(broker.Session), nil
+}
+
+func (s *Service) login(ctx context.Context, a Account, b broker.Broker) (broker.Session, error) {
+	ok, err := s.redis.SetNX(ctx, cooldownKey(a.ID.Hex()), 1, loginCooldown).Result()
+	if err != nil {
+		return broker.Session{}, err
+	}
+	if !ok {
+		return broker.Session{}, broker.SessionExpired("Broker login is cooling down after a failed attempt. Try again in a minute.")
+	}
+	plain, err := s.vault.Open(a.Credentials, s.bind(a))
+	if err != nil {
+		return broker.Session{}, fmt.Errorf("open credentials: %w", err)
+	}
+	var creds broker.Credentials
+	if err := json.Unmarshal(plain, &creds); err != nil {
+		return broker.Session{}, fmt.Errorf("read credentials: %w", err)
+	}
+	loginCtx, cancel := context.WithTimeout(ctx, loginTimeout)
+	defer cancel()
+	sess, err := b.Login(loginCtx, creds)
+	if err != nil {
+		s.log.Warn("broker login failed", "account_id", a.ID.Hex(), "broker", a.Broker, "err", err)
+		return broker.Session{}, err
+	}
+	s.redis.Del(ctx, cooldownKey(a.ID.Hex()))
+	s.store(ctx, a, sess)
+	return sess, nil
+}
+
+func (s *Service) cached(ctx context.Context, a Account) (broker.Session, bool) {
+	raw, err := s.redis.Get(ctx, sessionKey(a.ID.Hex())).Bytes()
+	if err != nil {
+		return broker.Session{}, false
+	}
+	plain, err := s.vault.Open(raw, s.bind(a))
+	if err != nil {
+		return broker.Session{}, false
+	}
+	var sess broker.Session
+	if json.Unmarshal(plain, &sess) != nil || time.Now().After(sess.ExpiresAt) {
+		return broker.Session{}, false
+	}
+	return sess, true
+}
+
+func (s *Service) store(ctx context.Context, a Account, sess broker.Session) {
+	ttl := time.Until(sess.ExpiresAt)
+	if ttl <= 0 {
+		return
+	}
+	plain, err := json.Marshal(sess)
+	if err != nil {
+		return
+	}
+	sealed, err := s.vault.Seal(plain, s.bind(a))
+	if err != nil {
+		return
+	}
+	s.redis.Set(ctx, sessionKey(a.ID.Hex()), sealed, ttl)
+}
+
+func (s *Service) bind(a Account) []byte {
+	return []byte(a.ID.Hex() + "|" + a.UserID + "|" + a.Broker)
+}
+
+func checkUser(userID string) error {
+	if !userIDPattern.MatchString(userID) {
+		return response.New(response.CodeBadRequest, "user_id is missing or invalid.")
+	}
+	return nil
+}
+
+func parseID(raw string) (bson.ObjectID, error) {
+	id, err := bson.ObjectIDFromHex(raw)
+	if err != nil {
+		return id, response.New(response.CodeBadRequest, "account_id is invalid.")
+	}
+	return id, nil
+}
+
+func notFound(err error) error {
+	if errors.Is(err, errNotFound) {
+		return response.New(response.CodeNotFound, "Broker account not found.")
+	}
+	return err
+}
+
+func sessionKey(id string) string { return "th:session:" + id }
+
+func cooldownKey(id string) string { return "th:login:" + id }

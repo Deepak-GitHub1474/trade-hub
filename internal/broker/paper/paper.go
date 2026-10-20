@@ -1,0 +1,213 @@
+package paper
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+
+	"trade-hub/internal/broker"
+)
+
+const capital = 1_000_000
+
+type book struct {
+	orders    []broker.OrderStatus
+	positions map[string]*broker.Position
+	used      float64
+	listeners map[chan broker.OrderStatus]struct{}
+}
+
+type Paper struct {
+	mu    sync.Mutex
+	seq   int
+	books map[string]*book
+}
+
+func New() *Paper {
+	return &Paper{books: map[string]*book{}}
+}
+
+func (p *Paper) Name() string { return "paper" }
+
+func (p *Paper) Login(_ context.Context, creds broker.Credentials) (broker.Session, error) {
+	id := strings.TrimSpace(creds["client_id"])
+	if id == "" {
+		return broker.Session{}, broker.Invalid("Paper accounts need a client_id.")
+	}
+	return broker.Session{Token: "paper:" + id, ExpiresAt: time.Now().Add(24 * time.Hour)}, nil
+}
+
+func (p *Paper) Instrument(_ context.Context, token string) (broker.Instrument, error) {
+	parts := strings.Split(token, ":")
+	if len(parts) < 3 {
+		return broker.Instrument{}, broker.NotFound("Unknown instrument " + token + ".")
+	}
+	return broker.Instrument{
+		Token: token, Exchange: parts[0], Kind: parts[1], Symbol: token,
+		BrokerToken: token, LotSize: 1, TickSize: 0.05,
+	}, nil
+}
+
+func (p *Paper) Place(_ context.Context, s broker.Session, o broker.Order) (string, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	b := p.book(s)
+	p.seq++
+	st := broker.OrderStatus{
+		OrderID: fmt.Sprintf("PAPER%06d", p.seq), Tag: o.Tag, Token: o.Instrument.Token,
+		Exchange: o.Instrument.Exchange, Symbol: o.Instrument.Symbol, Side: o.Side,
+		Product: o.Product, Type: o.Type, Quantity: o.Quantity, Price: o.Price,
+		TriggerPrice: o.TriggerPrice, Status: broker.Open, UpdatedAt: time.Now(),
+	}
+	switch o.Type {
+	case broker.Market:
+		fill(b, &st)
+	case broker.StopLimit, broker.StopMkt:
+		st.Status = broker.TriggerPending
+	}
+	b.orders = append(b.orders, st)
+	b.notify(st)
+	return st.OrderID, nil
+}
+
+func (p *Paper) Modify(_ context.Context, s broker.Session, m broker.Modify) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	b := p.book(s)
+	st, err := b.live(m.OrderID)
+	if err != nil {
+		return err
+	}
+	st.Quantity, st.Price, st.TriggerPrice, st.Type = m.Quantity, m.Price, m.TriggerPrice, m.Type
+	st.UpdatedAt = time.Now()
+	if m.Type == broker.Market {
+		fill(b, st)
+	}
+	b.notify(*st)
+	return nil
+}
+
+func (p *Paper) Cancel(_ context.Context, s broker.Session, c broker.Cancel) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	b := p.book(s)
+	st, err := b.live(c.OrderID)
+	if err != nil {
+		return err
+	}
+	st.Status, st.UpdatedAt = broker.Cancelled, time.Now()
+	b.notify(*st)
+	return nil
+}
+
+func (p *Paper) Orders(_ context.Context, s broker.Session) ([]broker.OrderStatus, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]broker.OrderStatus(nil), p.book(s).orders...), nil
+}
+
+func (p *Paper) Positions(_ context.Context, s broker.Session) ([]broker.Position, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	b := p.book(s)
+	out := make([]broker.Position, 0, len(b.positions))
+	for _, pos := range b.positions {
+		out = append(out, *pos)
+	}
+	return out, nil
+}
+
+func (p *Paper) Holdings(context.Context, broker.Session) ([]broker.Holding, error) {
+	return []broker.Holding{}, nil
+}
+
+func (p *Paper) Funds(_ context.Context, s broker.Session) (broker.Funds, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	used := p.book(s).used
+	return broker.Funds{Total: capital, Used: used, Available: capital - used}, nil
+}
+
+func (p *Paper) Stream(ctx context.Context, s broker.Session, onUpdate func(broker.OrderStatus)) error {
+	ch := make(chan broker.OrderStatus, 64)
+	p.mu.Lock()
+	b := p.book(s)
+	b.listeners[ch] = struct{}{}
+	p.mu.Unlock()
+	defer func() {
+		p.mu.Lock()
+		delete(b.listeners, ch)
+		p.mu.Unlock()
+	}()
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case st := <-ch:
+			onUpdate(st)
+		}
+	}
+}
+
+func (p *Paper) book(s broker.Session) *book {
+	b, ok := p.books[s.Token]
+	if !ok {
+		b = &book{positions: map[string]*broker.Position{}, listeners: map[chan broker.OrderStatus]struct{}{}}
+		p.books[s.Token] = b
+	}
+	return b
+}
+
+func (b *book) live(orderID string) (*broker.OrderStatus, error) {
+	for i := range b.orders {
+		st := &b.orders[i]
+		if st.OrderID != orderID {
+			continue
+		}
+		if st.Status != broker.Open && st.Status != broker.TriggerPending {
+			return nil, broker.Refused("Order " + orderID + " is no longer open.")
+		}
+		return st, nil
+	}
+	return nil, broker.Refused("Order " + orderID + " not found.")
+}
+
+func (b *book) notify(st broker.OrderStatus) {
+	for ch := range b.listeners {
+		select {
+		case ch <- st:
+		default:
+		}
+	}
+}
+
+func fill(b *book, st *broker.OrderStatus) {
+	st.Status, st.FilledQuantity, st.AveragePrice = broker.Complete, st.Quantity, st.Price
+	key := st.Token + "|" + string(st.Product)
+	pos, ok := b.positions[key]
+	if !ok {
+		pos = &broker.Position{Token: st.Token, Exchange: st.Exchange, Symbol: st.Symbol, Product: st.Product}
+		b.positions[key] = pos
+	}
+	value := float64(st.Quantity) * st.Price
+	if st.Side == broker.Buy {
+		pos.BuyPrice = weighted(pos.BuyPrice, pos.BuyQuantity, st.Price, st.Quantity)
+		pos.BuyQuantity += st.Quantity
+		b.used += value
+	} else {
+		pos.SellPrice = weighted(pos.SellPrice, pos.SellQuantity, st.Price, st.Quantity)
+		pos.SellQuantity += st.Quantity
+		b.used -= value
+	}
+	pos.Quantity = pos.BuyQuantity - pos.SellQuantity
+	pos.LastPrice = st.Price
+}
+
+func weighted(avg float64, qty int, price float64, add int) float64 {
+	if qty+add == 0 {
+		return 0
+	}
+	return (avg*float64(qty) + price*float64(add)) / float64(qty+add)
+}

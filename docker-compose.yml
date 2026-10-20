@@ -1,0 +1,38 @@
+services:
+  nats:
+    image: nats:2.11-alpine
+    command: ["-c", "/etc/nats/nats.conf"]
+    environment:
+      NATS_TRADE_HUB_PASSWORD: ${NATS_TRADE_HUB_PASSWORD:?set in .env}
+      NATS_SVAKOSH_PASSWORD: ${NATS_SVAKOSH_PASSWORD:?set in .env}
+    ports: ["127.0.0.1:4262:4222", "127.0.0.1:8262:8222"]
+    volumes: ["./nats.conf:/etc/nats/nats.conf:ro"]
+    restart: unless-stopped
+
+  mongo:
+    image: mongo:7
+    ports: ["127.0.0.1:27047:27017"]
+    volumes: ["mongo-data:/data/db"]
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports: ["127.0.0.1:6402:6379"]
+    volumes: ["redis-data:/data"]
+    restart: unless-stopped
+
+  trade-hub:
+    build: .
+    env_file: .env
+    environment:
+      NATS_URL: nats://trade_hub:${NATS_TRADE_HUB_PASSWORD}@nats:4222
+      MONGO_URI: mongodb://mongo:27017
+      REDIS_URL: redis://redis:6379/0
+    depends_on: [nats, mongo, redis]
+    restart: unless-stopped
+    profiles: [app]
+
+volumes:
+  mongo-data:
+  redis-data:
