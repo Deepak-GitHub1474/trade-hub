@@ -14,6 +14,7 @@ import (
 	"trade-hub/internal/account"
 	"trade-hub/internal/broker"
 	"trade-hub/internal/broker/paper"
+	"trade-hub/internal/response"
 )
 
 type memStore struct {
@@ -79,6 +80,19 @@ func (m *memStore) Live(context.Context, time.Time) ([]Record, error) {
 	return out, nil
 }
 
+func (m *memStore) DeleteAccount(_ context.Context, accountID string) (int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var n int64
+	for id, rec := range m.recs {
+		if rec.AccountID == accountID {
+			delete(m.recs, id)
+			n++
+		}
+	}
+	return n, nil
+}
+
 func (m *memStore) History(context.Context, string, string, time.Time, int) ([]Record, error) {
 	return nil, nil
 }
@@ -121,6 +135,12 @@ func (o oneAccount) Resolve(context.Context, string, string) (account.Account, e
 
 func (o oneAccount) WithSession(_ context.Context, _ account.Account, call func(broker.Broker, broker.Session) error) error {
 	return call(o.b, broker.Session{Token: "paper:T1"})
+}
+
+type noAccount struct{ oneAccount }
+
+func (noAccount) Resolve(context.Context, string, string) (account.Account, error) {
+	return account.Account{}, response.New(response.CodeNotFound, "Broker account not found.")
 }
 
 type openGuard struct{}
@@ -243,5 +263,17 @@ func TestReconcile(t *testing.T) {
 	svc.reconcile(context.Background(), time.Now().Add(missingAfter+time.Second))
 	if got := st.only(t); got.Status != Failed {
 		t.Fatalf("want FAILED once missing past window, got %s", got.Status)
+	}
+}
+
+func TestReconcileDropsRemovedAccount(t *testing.T) {
+	svc, st, _ := setup(nil)
+	if _, err := svc.Place(context.Background(), ticket()); err != nil {
+		t.Fatal(err)
+	}
+	svc.accounts = noAccount{}
+	svc.reconcile(context.Background(), time.Now())
+	if len(st.recs) != 0 {
+		t.Fatalf("orders of a removed account must be deleted, %d left", len(st.recs))
 	}
 }

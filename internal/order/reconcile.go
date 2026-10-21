@@ -2,11 +2,13 @@ package order
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 
 	"trade-hub/internal/broker"
+	"trade-hub/internal/response"
 )
 
 const (
@@ -48,7 +50,12 @@ func (s *Service) reconcile(ctx context.Context, now time.Time) {
 
 func (s *Service) reconcileAccount(ctx context.Context, now time.Time, accountID string, recs []Record) {
 	acc, err := s.accounts.Resolve(ctx, recs[0].UserID, accountID)
-	if err != nil {
+	var gone *response.Error
+	switch {
+	case errors.As(err, &gone) && gone.Code() == response.CodeNotFound:
+		s.dropAccount(ctx, accountID)
+		return
+	case err != nil:
 		s.log.Warn("reconcile: account", "account_id", accountID, "err", err)
 		return
 	}
@@ -73,6 +80,15 @@ func (s *Service) reconcileAccount(ctx context.Context, now time.Time, accountID
 			s.settleMissing(ctx, rec)
 		}
 	}
+}
+
+func (s *Service) dropAccount(ctx context.Context, accountID string) {
+	n, err := s.store.DeleteAccount(ctx, accountID)
+	if err != nil {
+		s.log.Warn("reconcile: drop removed account orders", "account_id", accountID, "err", err)
+		return
+	}
+	s.log.Info("orders of removed account deleted", "account_id", accountID, "count", n)
 }
 
 func (s *Service) settleMissing(ctx context.Context, rec Record) {

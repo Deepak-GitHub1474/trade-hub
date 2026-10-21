@@ -82,6 +82,14 @@ func (r *Repository) Live(ctx context.Context, since time.Time) ([]Record, error
 	return out, cur.All(ctx, &out)
 }
 
+func (r *Repository) DeleteAccount(ctx context.Context, accountID string) (int64, error) {
+	res, err := r.col.DeleteMany(ctx, bson.M{"account_id": accountID})
+	if err != nil {
+		return 0, err
+	}
+	return res.DeletedCount, nil
+}
+
 func (r *Repository) History(ctx context.Context, userID, accountID string, before time.Time, limit int) ([]Record, error) {
 	filter := bson.M{"user_id": userID, "created_at": bson.M{"$lt": before}}
 	if accountID != "" {

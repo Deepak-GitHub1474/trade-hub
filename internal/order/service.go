@@ -31,6 +31,7 @@ type store interface {
 	Apply(ctx context.Context, accountID string, st broker.OrderStatus) (bool, error)
 	Live(ctx context.Context, since time.Time) ([]Record, error)
 	History(ctx context.Context, userID, accountID string, before time.Time, limit int) ([]Record, error)
+	DeleteAccount(ctx context.Context, accountID string) (int64, error)
 }
 
 type accounts interface {
