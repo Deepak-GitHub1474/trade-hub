@@ -125,7 +125,9 @@ func (o oneAccount) WithSession(_ context.Context, _ account.Account, call func(
 
 type openGuard struct{}
 
-func (openGuard) Check(context.Context, string) error { return nil }
+func (openGuard) Paused(context.Context, string) error { return nil }
+
+func (openGuard) Acquire(context.Context, string) error { return nil }
 
 func setup(placeErr error) (*Service, *memStore, *fakeBroker) {
 	st := &memStore{recs: map[bson.ObjectID]Record{}}

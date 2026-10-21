@@ -13,6 +13,8 @@ set -a; . ./.env; set +a; go run ./cmd/trade-hub
 
 Put the generated key in `ENCRYPTION_KEY`. Set `BROKERS=angel,paper` to enable the paper broker.
 
+Tests: `TEST_REDIS_URL=redis://127.0.0.1:6402/15 go test -race ./...` (Redis tests skip without it).
+
 ## Subjects
 
 Request/reply. Every reply is `{success, message, data}`; failures carry `data.code`.

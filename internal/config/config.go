@@ -16,7 +16,7 @@ type Config struct {
 	EncryptionKey   []byte
 	LogLevel        string
 	Brokers         []string
-	OrdersPerMinute int
+	OrdersPerSecond int
 }
 
 func Load() (Config, error) {
@@ -27,7 +27,7 @@ func Load() (Config, error) {
 		RedisURL:        os.Getenv("REDIS_URL"),
 		LogLevel:        env("LOG_LEVEL", "info"),
 		Brokers:         list(env("BROKERS", "angel")),
-		OrdersPerMinute: number(env("ORDERS_PER_MINUTE", "60")),
+		OrdersPerSecond: number(env("ORDERS_PER_SECOND", "10")),
 	}
 	var missing []string
 	for name, value := range map[string]string{"MONGO_URI": c.MongoURI, "REDIS_URL": c.RedisURL} {
@@ -43,8 +43,8 @@ func Load() (Config, error) {
 		return c, fmt.Errorf("ENCRYPTION_KEY must be 32 bytes, base64 encoded")
 	}
 	c.EncryptionKey = key
-	if c.OrdersPerMinute <= 0 {
-		return c, fmt.Errorf("ORDERS_PER_MINUTE must be a positive number")
+	if c.OrdersPerSecond <= 0 || c.OrdersPerSecond > 1000 {
+		return c, fmt.Errorf("ORDERS_PER_SECOND must be between 1 and 1000")
 	}
 	if len(c.Brokers) == 0 {
 		return c, fmt.Errorf("BROKERS must list at least one broker")

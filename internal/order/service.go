@@ -39,7 +39,8 @@ type accounts interface {
 }
 
 type guard interface {
-	Check(ctx context.Context, userID string) error
+	Paused(ctx context.Context, userID string) error
+	Acquire(ctx context.Context, accountID string) error
 }
 
 type Service struct {
@@ -69,7 +70,10 @@ func (s *Service) Place(ctx context.Context, req PlaceRequest) (Record, error) {
 	if rec, err := s.store.ByClientOrderID(ctx, accountID, req.ClientOrderID); !errors.Is(err, errNotFound) {
 		return rec, err
 	}
-	if err := s.guard.Check(ctx, req.UserID); err != nil {
+	if err := s.guard.Paused(ctx, req.UserID); err != nil {
+		return Record{}, err
+	}
+	if err := s.guard.Acquire(ctx, accountID); err != nil {
 		return Record{}, err
 	}
 
@@ -118,6 +122,9 @@ func (s *Service) Modify(ctx context.Context, req ModifyRequest) error {
 	if err != nil {
 		return err
 	}
+	if err := s.guard.Acquire(ctx, acc.ID.Hex()); err != nil {
+		return err
+	}
 	err = s.accounts.WithSession(ctx, acc, func(b broker.Broker, sess broker.Session) error {
 		inst, err := b.Instrument(ctx, req.Token)
 		if err != nil {
@@ -140,6 +147,9 @@ func (s *Service) Cancel(ctx context.Context, req CancelRequest) error {
 	}
 	acc, err := s.accounts.Resolve(ctx, req.UserID, req.AccountID)
 	if err != nil {
+		return err
+	}
+	if err := s.guard.Acquire(ctx, acc.ID.Hex()); err != nil {
 		return err
 	}
 	err = s.accounts.WithSession(ctx, acc, func(b broker.Broker, sess broker.Session) error {

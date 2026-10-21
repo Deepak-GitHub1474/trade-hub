@@ -1,13 +1,9 @@
 package order
 
 import (
-	"context"
 	"fmt"
 	"math"
 	"regexp"
-	"time"
-
-	"github.com/redis/go-redis/v9"
 
 	"trade-hub/internal/broker"
 	"trade-hub/internal/response"
@@ -82,35 +78,4 @@ func onTick(price, tick float64) bool {
 	}
 	steps := price / tick
 	return math.Abs(steps-math.Round(steps)) < 1e-6
-}
-
-type Guard struct {
-	redis     *redis.Client
-	perMinute int
-}
-
-func NewGuard(rdb *redis.Client, perMinute int) *Guard {
-	return &Guard{redis: rdb, perMinute: perMinute}
-}
-
-func (g *Guard) Check(ctx context.Context, userID string) error {
-	paused, err := g.redis.Exists(ctx, "th:paused", "th:paused:"+userID).Result()
-	if err != nil {
-		return err
-	}
-	if paused > 0 {
-		return response.New(response.CodeTradingPaused, "Trading is paused right now.")
-	}
-	key := fmt.Sprintf("th:rate:%s:%d", userID, time.Now().Unix()/60)
-	n, err := g.redis.Incr(ctx, key).Result()
-	if err != nil {
-		return err
-	}
-	if n == 1 {
-		g.redis.Expire(ctx, key, 70*time.Second)
-	}
-	if n > int64(g.perMinute) {
-		return response.New(response.CodeRateLimited, "Too many orders this minute. Please wait a moment.")
-	}
-	return nil
 }
