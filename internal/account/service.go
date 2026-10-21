@@ -20,11 +20,15 @@ import (
 )
 
 const (
-	loginTimeout  = 15 * time.Second
-	loginCooldown = time.Minute
-	refusedPause  = time.Hour
-	maxLabel      = 40
+	loginTimeout   = 15 * time.Second
+	loginGap       = 10 * time.Minute
+	loginRetry     = time.Minute
+	refusedPause   = time.Hour
+	maxDailyLogins = 5
+	maxLabel       = 40
 )
+
+var ist = time.FixedZone("IST", 5*3600+30*60)
 
 var userIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
@@ -177,12 +181,25 @@ func (s *Service) session(ctx context.Context, a Account, b broker.Broker) (brok
 }
 
 func (s *Service) login(ctx context.Context, a Account, b broker.Broker) (broker.Session, error) {
-	ok, err := s.redis.SetNX(ctx, cooldownKey(a.ID.Hex()), 1, loginCooldown).Result()
+	id := a.ID.Hex()
+	ok, err := s.redis.SetNX(ctx, cooldownKey(id), 1, loginGap).Result()
 	if err != nil {
 		return broker.Session{}, err
 	}
 	if !ok {
-		return broker.Session{}, broker.SessionExpired("Broker login is paused after a failed attempt. Re-link the account if your login details changed.")
+		return broker.Session{}, broker.SessionExpired("Broker login was tried recently. Try again in a few minutes, or re-link the account if your login details changed.")
+	}
+	day := dailyKey(id, time.Now())
+	count, err := s.redis.Incr(ctx, day).Result()
+	if err != nil {
+		return broker.Session{}, err
+	}
+	if count == 1 {
+		s.redis.Expire(ctx, day, 24*time.Hour)
+	}
+	if count > maxDailyLogins {
+		s.log.Error("broker login limit reached", "account_id", id, "broker", a.Broker, "limit", maxDailyLogins)
+		return broker.Session{}, broker.SessionExpired("Broker login limit for today is reached. It resets tomorrow, or re-link the account.")
 	}
 	plain, err := s.vault.Open(a.Credentials, s.bind(a))
 	if err != nil {
@@ -196,13 +213,14 @@ func (s *Service) login(ctx context.Context, a Account, b broker.Broker) (broker
 	defer cancel()
 	sess, err := b.Login(loginCtx, creds)
 	if err != nil {
-		s.log.Warn("broker login failed", "account_id", a.ID.Hex(), "broker", a.Broker, "err", err)
+		s.log.Warn("broker login failed", "account_id", id, "broker", a.Broker, "err", err)
+		pause := loginRetry
 		if broker.Is(err, broker.CodeCredentials) {
-			s.redis.Expire(ctx, cooldownKey(a.ID.Hex()), refusedPause)
+			pause = refusedPause
 		}
+		s.redis.Expire(ctx, cooldownKey(id), pause)
 		return broker.Session{}, err
 	}
-	s.redis.Del(ctx, cooldownKey(a.ID.Hex()))
 	s.store(ctx, a, sess)
 	return sess, nil
 }
@@ -268,3 +286,7 @@ func notFound(err error) error {
 func sessionKey(id string) string { return "th:session:" + id }
 
 func cooldownKey(id string) string { return "th:login:" + id }
+
+func dailyKey(id string, now time.Time) string {
+	return "th:logins:" + id + ":" + now.In(ist).Format("20060102")
+}
