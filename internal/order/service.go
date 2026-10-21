@@ -95,7 +95,7 @@ func (s *Service) Place(ctx context.Context, req PlaceRequest) (Record, error) {
 		}
 		callCtx, cancel := context.WithTimeout(ctx, callTimeout)
 		defer cancel()
-		rec.OrderID, err = b.Place(callCtx, sess, req.Ticket.order(inst, rec.Tag))
+		rec.OrderID, err = b.Place(callCtx, sess, req.Ticket.order(inst, rec.OrderTag))
 		return err
 	})
 
@@ -240,7 +240,7 @@ func newRecord(req PlaceRequest, acc account.Account) Record {
 	now := time.Now().UTC()
 	return Record{
 		ID: bson.NewObjectID(), UserID: acc.UserID, AccountID: acc.ID.Hex(), ClientOrderID: req.ClientOrderID,
-		Tag: newTag(), Token: req.Token, Side: req.Side, Product: req.Product, Type: req.Type,
+		OrderTag: newTag(), Token: req.Token, Side: req.Side, Product: req.Product, Type: req.Type,
 		Quantity: req.Quantity, Price: req.Price, TriggerPrice: req.TriggerPrice,
 		Status: Pending, CreatedAt: now, UpdatedAt: now,
 	}

@@ -66,7 +66,7 @@ func newBody(o broker.Order) orderBody {
 
 func (a *Angel) Place(ctx context.Context, s broker.Session, o broker.Order) (string, error) {
 	body := newBody(o)
-	body.SquareOff, body.StopLoss, body.ScripConsent, body.OrderTag = "0", "0", "yes", o.Tag
+	body.SquareOff, body.StopLoss, body.ScripConsent, body.OrderTag = "0", "0", "yes", o.OrderTag
 	var data struct {
 		OrderID string `json:"orderid"`
 	}
@@ -102,7 +102,7 @@ func (a *Angel) Orders(ctx context.Context, s broker.Session) ([]broker.OrderSta
 
 func (a *Angel) orderStatus(r bookRow) broker.OrderStatus {
 	return broker.OrderStatus{
-		OrderID: r.OrderID, Tag: r.OrderTag, Token: a.catalog.canonical(r.Exchange, r.SymbolToken),
+		OrderID: r.OrderID, OrderTag: r.OrderTag, Token: a.catalog.canonical(r.Exchange, r.SymbolToken),
 		Exchange: r.Exchange, Symbol: r.TradingSymbol, Side: broker.Side(r.TransactionType),
 		Product: product(r.ProductType), Type: orderType(r.OrderType), Quantity: int(r.Quantity),
 		FilledQuantity: int(r.FilledShares), Price: float64(r.Price), TriggerPrice: float64(r.TriggerPrice),

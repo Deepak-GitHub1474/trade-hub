@@ -84,7 +84,7 @@ func (s *Service) settleMissing(ctx context.Context, rec Record) {
 
 func find(book []broker.OrderStatus, rec Record) (broker.OrderStatus, bool) {
 	for _, st := range book {
-		if (rec.OrderID != "" && st.OrderID == rec.OrderID) || (rec.Tag != "" && st.Tag == rec.Tag) {
+		if (rec.OrderID != "" && st.OrderID == rec.OrderID) || (rec.OrderTag != "" && st.OrderTag == rec.OrderTag) {
 			return st, true
 		}
 	}

@@ -57,7 +57,7 @@ func (m *memStore) Apply(_ context.Context, accountID string, st broker.OrderSta
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for id, rec := range m.recs {
-		if rec.AccountID == accountID && (rec.OrderID == st.OrderID || rec.Tag == st.Tag) {
+		if rec.AccountID == accountID && (rec.OrderID == st.OrderID || rec.OrderTag == st.OrderTag) {
 			rec.Status, rec.OrderID, rec.FilledQuantity = st.Status, st.OrderID, st.FilledQuantity
 			m.recs[id] = rec
 			return true, nil
@@ -223,7 +223,7 @@ func TestReconcile(t *testing.T) {
 	b.placeErr = nil
 	if _, err := b.Paper.Place(context.Background(), broker.Session{Token: "paper:T1"}, broker.Order{
 		Instrument: broker.Instrument{Token: rec.Token}, Side: rec.Side, Product: rec.Product,
-		Type: broker.Market, Quantity: rec.Quantity, Price: rec.Price, Tag: rec.Tag,
+		Type: broker.Market, Quantity: rec.Quantity, Price: rec.Price, OrderTag: rec.OrderTag,
 	}); err != nil {
 		t.Fatal(err)
 	}

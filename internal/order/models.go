@@ -19,7 +19,7 @@ type Record struct {
 	UserID         string           `bson:"user_id" json:"-"`
 	AccountID      string           `bson:"account_id" json:"account_id"`
 	ClientOrderID  string           `bson:"client_order_id" json:"client_order_id"`
-	Tag            string           `bson:"tag" json:"-"`
+	OrderTag       string           `bson:"order_tag" json:"-"`
 	OrderID        string           `bson:"order_id,omitempty" json:"order_id,omitempty"`
 	Token          string           `bson:"token" json:"token"`
 	Side           broker.Side      `bson:"side" json:"side"`
@@ -81,7 +81,7 @@ type HistoryRequest struct {
 
 func (t Ticket) order(inst broker.Instrument, tag string) broker.Order {
 	return broker.Order{
-		Tag: tag, Instrument: inst, Side: t.Side, Product: t.Product, Type: t.Type,
+		OrderTag: tag, Instrument: inst, Side: t.Side, Product: t.Product, Type: t.Type,
 		Quantity: t.Quantity, Price: t.Price, TriggerPrice: t.TriggerPrice,
 	}
 }

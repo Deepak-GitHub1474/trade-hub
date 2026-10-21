@@ -96,7 +96,7 @@ func TestOrderBookRow(t *testing.T) {
 	}
 	st := a.orderStatus(rows[0])
 	want := broker.OrderStatus{
-		OrderID: "201020000000080", Tag: "ad68f0602eb87da3", Token: "NSE:EQ:RELIANCE", Exchange: "NSE",
+		OrderID: "201020000000080", OrderTag: "ad68f0602eb87da3", Token: "NSE:EQ:RELIANCE", Exchange: "NSE",
 		Symbol: "RELIANCE-EQ", Side: broker.Buy, Product: broker.CNC, Type: broker.StopLimit, Quantity: 10,
 		FilledQuantity: 4, Price: 2851, TriggerPrice: 2849.5, AveragePrice: 2850.5, Status: broker.TriggerPending,
 		UpdatedAt: time.Date(2026, 10, 20, 9, 20, 1, 0, ist),

@@ -56,7 +56,7 @@ func (p *Paper) Place(_ context.Context, s broker.Session, o broker.Order) (stri
 	b := p.book(s)
 	p.seq++
 	st := broker.OrderStatus{
-		OrderID: fmt.Sprintf("PAPER%06d", p.seq), Tag: o.Tag, Token: o.Instrument.Token,
+		OrderID: fmt.Sprintf("PAPER%06d", p.seq), OrderTag: o.OrderTag, Token: o.Instrument.Token,
 		Exchange: o.Instrument.Exchange, Symbol: o.Instrument.Symbol, Side: o.Side,
 		Product: o.Product, Type: o.Type, Quantity: o.Quantity, Price: o.Price,
 		TriggerPrice: o.TriggerPrice, Status: broker.Open, UpdatedAt: time.Now(),

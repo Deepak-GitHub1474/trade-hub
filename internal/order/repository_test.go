@@ -40,7 +40,7 @@ func TestApplyFollowsBroker(t *testing.T) {
 	repo := testRepository(t)
 	ctx := context.Background()
 	rec := Record{
-		ID: bson.NewObjectID(), UserID: "u1", AccountID: "a1", ClientOrderID: "client-0001", Tag: "tag1",
+		ID: bson.NewObjectID(), UserID: "u1", AccountID: "a1", ClientOrderID: "client-0001", OrderTag: "tag1",
 		Token: "NSE:EQ:PNB", Side: broker.Sell, Product: broker.CNC, Type: broker.Limit, Quantity: 1, Price: 127,
 		Status: broker.Open, OrderID: "O1", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 	}

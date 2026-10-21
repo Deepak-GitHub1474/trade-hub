@@ -58,7 +58,7 @@ type Instrument struct {
 }
 
 type Order struct {
-	Tag          string
+	OrderTag     string
 	Instrument   Instrument
 	Side         Side
 	Product      Product
@@ -80,7 +80,7 @@ type Cancel struct {
 
 type OrderStatus struct {
 	OrderID        string    `json:"order_id"`
-	Tag            string    `json:"tag,omitempty"`
+	OrderTag       string    `json:"order_tag,omitempty"`
 	Token          string    `json:"token,omitempty"`
 	Exchange       string    `json:"exchange"`
 	Symbol         string    `json:"symbol"`

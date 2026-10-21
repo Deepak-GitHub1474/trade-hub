@@ -25,7 +25,7 @@ func NewRepository(ctx context.Context, db *mongo.Database) (*Repository, error)
 	_, err := col.Indexes().CreateMany(ctx, []mongo.IndexModel{
 		{Keys: bson.D{{Key: "account_id", Value: 1}, {Key: "client_order_id", Value: 1}}, Options: options.Index().SetUnique(true)},
 		{Keys: bson.D{{Key: "account_id", Value: 1}, {Key: "order_id", Value: 1}}},
-		{Keys: bson.D{{Key: "account_id", Value: 1}, {Key: "tag", Value: 1}}},
+		{Keys: bson.D{{Key: "account_id", Value: 1}, {Key: "order_tag", Value: 1}}},
 		{Keys: bson.D{{Key: "user_id", Value: 1}, {Key: "created_at", Value: -1}}},
 		{Keys: bson.D{{Key: "status", Value: 1}, {Key: "updated_at", Value: 1}}},
 	})
@@ -54,8 +54,8 @@ func (r *Repository) Set(ctx context.Context, id bson.ObjectID, fields bson.M) e
 
 func (r *Repository) Apply(ctx context.Context, accountID string, st broker.OrderStatus) (bool, error) {
 	match := bson.A{bson.M{"order_id": st.OrderID}}
-	if st.Tag != "" {
-		match = append(match, bson.M{"tag": st.Tag})
+	if st.OrderTag != "" {
+		match = append(match, bson.M{"order_tag": st.OrderTag})
 	}
 	state := bson.M{
 		"order_id": st.OrderID, "status": st.Status, "type": st.Type, "quantity": st.Quantity, "price": st.Price,
