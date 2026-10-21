@@ -21,7 +21,7 @@ Request/reply. Every reply is `{success, message, data}`; failures carry `data.c
 
 | Subject | Body |
 | --- | --- |
-| `trade.account.link` | `user_id, broker, label, credentials` |
+| `trade.account.link` | `user_id, broker, account_tag, credentials` |
 | `trade.account.list` | `user_id` |
 | `trade.account.unlink` | `user_id, account_id` |
 | `trade.order.place` | `user_id, account_id, client_order_id, token, side, product, type, quantity, price, trigger_price` |

@@ -25,7 +25,7 @@ const (
 	loginRetry     = time.Minute
 	refusedPause   = time.Hour
 	maxDailyLogins = 5
-	maxLabel       = 40
+	maxAccountTag  = 40
 )
 
 var ist = time.FixedZone("IST", 5*3600+30*60)
@@ -53,8 +53,8 @@ func (s *Service) Link(ctx context.Context, req LinkRequest) (View, error) {
 	switch {
 	case clientID == "":
 		return View{}, response.New(response.CodeBadRequest, "credentials.client_id is required.")
-	case len(req.Label) > maxLabel:
-		return View{}, response.New(response.CodeBadRequest, fmt.Sprintf("Label can be at most %d characters.", maxLabel))
+	case len(req.AccountTag) > maxAccountTag:
+		return View{}, response.New(response.CodeBadRequest, fmt.Sprintf("account_tag can be at most %d characters.", maxAccountTag))
 	}
 	b, err := s.brokers.Get(strings.ToLower(req.Broker))
 	if err != nil {
@@ -69,7 +69,7 @@ func (s *Service) Link(ctx context.Context, req LinkRequest) (View, error) {
 	now := time.Now().UTC()
 	acc := Account{
 		ID: bson.NewObjectID(), UserID: req.UserID, Broker: b.Name(), ClientID: clientID,
-		Label: strings.TrimSpace(req.Label), CreatedAt: now, UpdatedAt: now,
+		AccountTag: strings.TrimSpace(req.AccountTag), CreatedAt: now, UpdatedAt: now,
 	}
 	plain, err := json.Marshal(req.Credentials)
 	if err != nil {
