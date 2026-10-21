@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -15,9 +16,11 @@ import (
 )
 
 const (
-	baseURL   = "https://apiconnect.angelone.in"
-	loginPath = "/rest/auth/angelbroking/user/v1/loginByPassword"
-	maxBody   = 8 << 20
+	baseURL     = "https://apiconnect.angelone.in"
+	loginPath   = "/rest/auth/angelbroking/user/v1/loginByPassword"
+	profilePath = "/rest/secure/angelbroking/user/v1/getProfile"
+	loginPage   = "https://smartapi.angelone.in/publisher-login"
+	maxBody     = 8 << 20
 )
 
 var (
@@ -27,18 +30,60 @@ var (
 
 type Angel struct {
 	http    *http.Client
+	base    string
 	catalog *catalog
 }
 
 func New(ctx context.Context, log *slog.Logger) *Angel {
 	t := http.DefaultTransport.(*http.Transport).Clone()
 	t.MaxIdleConnsPerHost = 32
-	a := &Angel{http: &http.Client{Transport: t}, catalog: &catalog{}}
-	go a.catalog.run(ctx, a.http, log.With("module", "angel"))
+	a := &Angel{http: &http.Client{Transport: t}, base: baseURL, catalog: &catalog{}}
+	go a.catalog.run(ctx, a.http, log.With("module", "angelone"))
 	return a
 }
 
-func (a *Angel) Name() string { return "angel" }
+func (a *Angel) Name() string { return "angelone" }
+
+func (a *Angel) Check(creds broker.Credentials) error {
+	switch {
+	case strings.TrimSpace(creds["client_id"]) == "" || strings.TrimSpace(creds["api_key"]) == "":
+		return broker.BadCredentials("Angel One needs client_id and api_key.")
+	case (creds["mpin"] == "") != (creds["totp_secret"] == ""):
+		return broker.BadCredentials("Angel One needs both mpin and totp_secret, or neither.")
+	}
+	return nil
+}
+
+func (a *Angel) CanLogin(creds broker.Credentials) bool {
+	return creds["mpin"] != "" && creds["totp_secret"] != ""
+}
+
+func (a *Angel) LoginURL(creds broker.Credentials, redirectURL, state string) (string, error) {
+	key := strings.TrimSpace(creds["api_key"])
+	if key == "" {
+		return "", broker.BadCredentials("Angel One needs an api_key to log in.")
+	}
+	q := url.Values{"api_key": {key}, "redirect_url": {redirectURL}, "state": {state}}
+	return loginPage + "?" + q.Encode(), nil
+}
+
+func (a *Angel) Connect(ctx context.Context, creds broker.Credentials, params map[string]string) (broker.Session, error) {
+	token := strings.TrimSpace(params["auth_token"])
+	if token == "" {
+		return broker.Session{}, broker.Invalid("Angel One did not return a login session. Please try again.")
+	}
+	sess := broker.Session{Token: token, Key: strings.TrimSpace(creds["api_key"]), ExpiresAt: nextMidnight(time.Now())}
+	var profile struct {
+		ClientCode string `json:"clientcode"`
+	}
+	if err := a.do(ctx, sess, http.MethodGet, profilePath, nil, &profile); err != nil {
+		return broker.Session{}, err
+	}
+	if !strings.EqualFold(profile.ClientCode, strings.TrimSpace(creds["client_id"])) {
+		return broker.Session{}, broker.BadCredentials("This Angel One login belongs to a different client ID.")
+	}
+	return sess, nil
+}
 
 func (a *Angel) Login(ctx context.Context, creds broker.Credentials) (broker.Session, error) {
 	clientID, key := strings.TrimSpace(creds["client_id"]), strings.TrimSpace(creds["api_key"])
@@ -79,7 +124,7 @@ func (a *Angel) do(ctx context.Context, s broker.Session, method, path string, b
 		}
 		reader = bytes.NewReader(raw)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, baseURL+path, reader)
+	req, err := http.NewRequestWithContext(ctx, method, a.base+path, reader)
 	if err != nil {
 		return err
 	}

@@ -103,7 +103,7 @@ func newBrokers(ctx context.Context, names []string, log *slog.Logger) (broker.R
 	reg := broker.Registry{}
 	for _, name := range names {
 		switch name {
-		case "angel":
+		case "angelone":
 			reg[name] = angel.New(ctx, log)
 		case "paper":
 			reg[name] = paper.New()

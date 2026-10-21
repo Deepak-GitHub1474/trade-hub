@@ -26,7 +26,7 @@ func Load() (Config, error) {
 		MongoDB:         env("MONGO_DB", "trade_hub"),
 		RedisURL:        os.Getenv("REDIS_URL"),
 		LogLevel:        env("LOG_LEVEL", "info"),
-		Brokers:         list(env("BROKERS", "angel")),
+		Brokers:         list(env("BROKERS", "angelone")),
 		OrdersPerSecond: number(env("ORDERS_PER_SECOND", "10")),
 	}
 	var missing []string

@@ -31,6 +31,23 @@ func New() *Paper {
 
 func (p *Paper) Name() string { return "paper" }
 
+func (p *Paper) Check(creds broker.Credentials) error {
+	if strings.TrimSpace(creds["client_id"]) == "" {
+		return broker.BadCredentials("Paper accounts need a client_id.")
+	}
+	return nil
+}
+
+func (p *Paper) CanLogin(broker.Credentials) bool { return true }
+
+func (p *Paper) LoginURL(broker.Credentials, string, string) (string, error) {
+	return "", broker.Invalid("Paper accounts log in automatically.")
+}
+
+func (p *Paper) Connect(ctx context.Context, creds broker.Credentials, _ map[string]string) (broker.Session, error) {
+	return p.Login(ctx, creds)
+}
+
 func (p *Paper) Login(_ context.Context, creds broker.Credentials) (broker.Session, error) {
 	id := strings.TrimSpace(creds["client_id"])
 	if id == "" {

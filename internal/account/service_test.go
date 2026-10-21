@@ -53,7 +53,25 @@ func testService(t *testing.T) (*Service, *redis.Client) {
 		t.Fatal(err)
 	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	return NewService(repo, vault, broker.Registry{"paper": paper.New()}, rdb, log), rdb
+	brokers := broker.Registry{"paper": paper.New(), "redirect": redirectBroker{paper.New()}}
+	return NewService(repo, vault, brokers, rdb, log), rdb
+}
+
+type redirectBroker struct{ *paper.Paper }
+
+func (redirectBroker) Name() string { return "redirect" }
+
+func (redirectBroker) CanLogin(broker.Credentials) bool { return false }
+
+func (redirectBroker) LoginURL(_ broker.Credentials, redirect, state string) (string, error) {
+	return "https://broker.example/login?redirect=" + redirect + "&state=" + state, nil
+}
+
+func (r redirectBroker) Connect(_ context.Context, creds broker.Credentials, params map[string]string) (broker.Session, error) {
+	if params["auth_token"] == "" {
+		return broker.Session{}, broker.Invalid("no token")
+	}
+	return broker.Session{Token: params["auth_token"], ExpiresAt: time.Now().Add(time.Hour)}, nil
 }
 
 func code(err error) string {
@@ -119,4 +137,50 @@ func TestAccountLifecycle(t *testing.T) {
 	if _, err := svc.Resolve(ctx, user, id); code(err) != response.CodeNotFound {
 		t.Fatalf("after unlink: want NOT_FOUND, got %v", err)
 	}
+}
+
+func TestRedirectLogin(t *testing.T) {
+	svc, rdb := testService(t)
+	ctx := context.Background()
+	user := "redir" + time.Now().Format("150405")
+
+	view, err := svc.Link(ctx, LinkRequest{UserID: user, Broker: "redirect", Credentials: map[string]string{"client_id": "R1"}})
+	if err != nil || view.LoggedIn {
+		t.Fatalf("link must not log in: %+v %v", view, err)
+	}
+	acc, err := svc.Resolve(ctx, user, view.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = svc.WithSession(ctx, acc, func(broker.Broker, broker.Session) error { return nil })
+	if code(err) != broker.CodeSessionExpired {
+		t.Fatalf("no session: want SESSION_EXPIRED, got %v", err)
+	}
+	if n, _ := rdb.Exists(ctx, cooldownKey(view.ID), dailyKey(view.ID, time.Now())).Result(); n != 0 {
+		t.Fatal("an account that cannot log in by itself must not touch login limits")
+	}
+	url, err := svc.LoginURL(ctx, LoginURLRequest{UserID: user, AccountID: view.ID, RedirectURL: "https://svakosh.app/cb"})
+	if err != nil || url == "" {
+		t.Fatalf("login url: %q %v", url, err)
+	}
+	for _, bad := range []string{"javascript:alert(1)", "http://localhost.evil.com/cb", "http://svakosh.app/cb", "https:///cb"} {
+		if _, err := svc.LoginURL(ctx, LoginURLRequest{UserID: user, AccountID: view.ID, RedirectURL: bad}); code(err) != response.CodeBadRequest {
+			t.Fatalf("redirect %q: want BAD_REQUEST, got %v", bad, err)
+		}
+	}
+	if view, err = svc.Connect(ctx, ConnectRequest{UserID: user, AccountID: view.ID, Params: map[string]string{"auth_token": "t1"}}); err != nil || !view.LoggedIn {
+		t.Fatalf("connect: %+v %v", view, err)
+	}
+	if err := svc.WithSession(ctx, acc, func(_ broker.Broker, s broker.Session) error {
+		if s.Token != "t1" {
+			t.Fatalf("want connected session, got %q", s.Token)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Connect(ctx, ConnectRequest{UserID: "intruder", AccountID: view.ID, Params: map[string]string{"auth_token": "x"}}); code(err) != response.CodeNotFound {
+		t.Fatalf("other user: want NOT_FOUND, got %v", err)
+	}
+	svc.Unlink(ctx, user, view.ID)
 }

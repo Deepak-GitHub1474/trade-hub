@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -25,6 +26,7 @@ const (
 	loginGap       = 10 * time.Minute
 	loginRetry     = time.Minute
 	refusedPause   = time.Hour
+	loginRequired  = "Log in to your broker account to continue."
 	maxDailyLogins = 5
 	maxAccountTag  = 40
 )
@@ -79,7 +81,7 @@ func (s *Service) Link(ctx context.Context, req LinkRequest) (View, error) {
 	}
 	s.store(ctx, acc, sess)
 	s.log.Info("account linked", "user_id", acc.UserID, "account_id", acc.ID.Hex(), "broker", acc.Broker)
-	return acc.View(), nil
+	return s.view(ctx, acc), nil
 }
 
 func (s *Service) List(ctx context.Context, userID string) ([]View, error) {
@@ -89,7 +91,7 @@ func (s *Service) List(ctx context.Context, userID string) ([]View, error) {
 	}
 	out := make([]View, len(accounts))
 	for i, a := range accounts {
-		out[i] = a.View()
+		out[i] = s.view(ctx, a)
 	}
 	return out, nil
 }
@@ -160,13 +162,19 @@ func (s *Service) Update(ctx context.Context, req UpdateRequest) (View, error) {
 		s.store(ctx, a, sess)
 	}
 	s.log.Info("account updated", "user_id", req.UserID, "account_id", req.AccountID, "credentials", req.Credentials != nil)
-	return a.View(), nil
+	return s.view(ctx, a), nil
 }
 
 func (s *Service) verify(ctx context.Context, brokerName string, creds broker.Credentials) (broker.Session, error) {
 	b, err := s.brokers.Get(brokerName)
 	if err != nil {
 		return broker.Session{}, err
+	}
+	if err := b.Check(creds); err != nil {
+		return broker.Session{}, err
+	}
+	if !b.CanLogin(creds) {
+		return broker.Session{}, nil
 	}
 	loginCtx, cancel := context.WithTimeout(ctx, loginTimeout)
 	defer cancel()
@@ -250,6 +258,13 @@ func (s *Service) session(ctx context.Context, a Account, b broker.Broker) (brok
 
 func (s *Service) login(ctx context.Context, a Account, b broker.Broker) (broker.Session, error) {
 	id := a.ID.Hex()
+	creds, err := s.credentials(a)
+	if err != nil {
+		return broker.Session{}, err
+	}
+	if !b.CanLogin(creds) {
+		return broker.Session{}, broker.SessionExpired(loginRequired)
+	}
 	ok, err := s.redis.SetNX(ctx, cooldownKey(id), 1, loginGap).Result()
 	if err != nil {
 		return broker.Session{}, err
@@ -269,14 +284,6 @@ func (s *Service) login(ctx context.Context, a Account, b broker.Broker) (broker
 		s.log.Error("broker login limit reached", "account_id", id, "broker", a.Broker, "limit", maxDailyLogins)
 		return broker.Session{}, broker.SessionExpired("Broker login limit for today is reached. It resets tomorrow, or re-link the account.")
 	}
-	plain, err := s.vault.Open(a.Credentials, s.bind(a))
-	if err != nil {
-		return broker.Session{}, fmt.Errorf("open credentials: %w", err)
-	}
-	var creds broker.Credentials
-	if err := json.Unmarshal(plain, &creds); err != nil {
-		return broker.Session{}, fmt.Errorf("read credentials: %w", err)
-	}
 	loginCtx, cancel := context.WithTimeout(ctx, loginTimeout)
 	defer cancel()
 	sess, err := b.Login(loginCtx, creds)
@@ -291,6 +298,85 @@ func (s *Service) login(ctx context.Context, a Account, b broker.Broker) (broker
 	}
 	s.store(ctx, a, sess)
 	return sess, nil
+}
+
+func (s *Service) credentials(a Account) (broker.Credentials, error) {
+	plain, err := s.vault.Open(a.Credentials, s.bind(a))
+	if err != nil {
+		return nil, fmt.Errorf("open credentials: %w", err)
+	}
+	var creds broker.Credentials
+	if err := json.Unmarshal(plain, &creds); err != nil {
+		return nil, fmt.Errorf("read credentials: %w", err)
+	}
+	return creds, nil
+}
+
+func (s *Service) LoginURL(ctx context.Context, req LoginURLRequest) (string, error) {
+	a, b, err := s.owned(ctx, req.UserID, req.AccountID)
+	if err != nil {
+		return "", err
+	}
+	if !validRedirect(req.RedirectURL) {
+		return "", response.New(response.CodeBadRequest, "redirect_url must be an https URL.")
+	}
+	creds, err := s.credentials(a)
+	if err != nil {
+		return "", err
+	}
+	return b.LoginURL(creds, req.RedirectURL, req.AccountID)
+}
+
+func validRedirect(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return false
+	}
+	return u.Scheme == "https" || (u.Scheme == "http" && u.Hostname() == "localhost")
+}
+
+func (s *Service) Connect(ctx context.Context, req ConnectRequest) (View, error) {
+	a, b, err := s.owned(ctx, req.UserID, req.AccountID)
+	if err != nil {
+		return View{}, err
+	}
+	creds, err := s.credentials(a)
+	if err != nil {
+		return View{}, err
+	}
+	connectCtx, cancel := context.WithTimeout(ctx, loginTimeout)
+	defer cancel()
+	sess, err := b.Connect(connectCtx, creds, req.Params)
+	if err != nil {
+		return View{}, err
+	}
+	s.forget(ctx, req.AccountID)
+	s.store(ctx, a, sess)
+	s.log.Info("broker session connected", "user_id", req.UserID, "account_id", req.AccountID, "broker", a.Broker)
+	return s.view(ctx, a), nil
+}
+
+func (s *Service) owned(ctx context.Context, userID, accountID string) (Account, broker.Broker, error) {
+	if err := checkUser(userID); err != nil {
+		return Account{}, nil, err
+	}
+	id, err := parseID(accountID)
+	if err != nil {
+		return Account{}, nil, err
+	}
+	a, err := s.repo.Find(ctx, userID, id)
+	if err != nil {
+		return Account{}, nil, notFound(err)
+	}
+	b, err := s.Broker(a)
+	return a, b, err
+}
+
+func (s *Service) view(ctx context.Context, a Account) View {
+	v := a.View()
+	n, err := s.redis.Exists(ctx, sessionKey(a.ID.Hex())).Result()
+	v.LoggedIn = err == nil && n > 0
+	return v
 }
 
 func (s *Service) cached(ctx context.Context, a Account) (broker.Session, bool) {

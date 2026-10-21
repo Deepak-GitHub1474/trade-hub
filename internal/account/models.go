@@ -22,6 +22,7 @@ type View struct {
 	Broker     string    `json:"broker"`
 	ClientID   string    `json:"client_id"`
 	AccountTag string    `json:"account_tag"`
+	LoggedIn   bool      `json:"logged_in"`
 	CreatedAt  time.Time `json:"created_at"`
 }
 
@@ -41,6 +42,22 @@ type UpdateRequest struct {
 	AccountID   string            `json:"account_id"`
 	AccountTag  *string           `json:"account_tag"`
 	Credentials map[string]string `json:"credentials"`
+}
+
+type LoginURLRequest struct {
+	UserID      string `json:"user_id"`
+	AccountID   string `json:"account_id"`
+	RedirectURL string `json:"redirect_url"`
+}
+
+type LoginURLReply struct {
+	URL string `json:"url"`
+}
+
+type ConnectRequest struct {
+	UserID    string            `json:"user_id"`
+	AccountID string            `json:"account_id"`
+	Params    map[string]string `json:"params"`
 }
 
 type UnlinkRequest struct {

@@ -134,7 +134,11 @@ type Funds struct {
 
 type Broker interface {
 	Name() string
+	Check(creds Credentials) error
+	CanLogin(creds Credentials) bool
 	Login(ctx context.Context, creds Credentials) (Session, error)
+	LoginURL(creds Credentials, redirectURL, state string) (string, error)
+	Connect(ctx context.Context, creds Credentials, params map[string]string) (Session, error)
 	Instrument(ctx context.Context, token string) (Instrument, error)
 	Place(ctx context.Context, s Session, o Order) (string, error)
 	Modify(ctx context.Context, s Session, m Modify) error

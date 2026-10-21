@@ -33,6 +33,22 @@ func Register(srv *bus.Server, svc *Service) error {
 			view, err := svc.Update(ctx, req)
 			return bus.Reply("Broker account updated.", view, err)
 		},
+		"trade.account.login_url": func(ctx context.Context, data []byte) response.Envelope {
+			req, err := bus.Decode[LoginURLRequest](data)
+			if err != nil {
+				return response.Fail(err)
+			}
+			url, err := svc.LoginURL(ctx, req)
+			return bus.Reply("Broker login link ready.", LoginURLReply{URL: url}, err)
+		},
+		"trade.account.connect": func(ctx context.Context, data []byte) response.Envelope {
+			req, err := bus.Decode[ConnectRequest](data)
+			if err != nil {
+				return response.Fail(err)
+			}
+			view, err := svc.Connect(ctx, req)
+			return bus.Reply("Broker logged in.", view, err)
+		},
 		"trade.account.unlink": func(ctx context.Context, data []byte) response.Envelope {
 			req, err := bus.Decode[UnlinkRequest](data)
 			if err != nil {

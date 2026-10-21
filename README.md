@@ -11,7 +11,7 @@ docker compose up -d nats mongo redis
 set -a; . ./.env; set +a; go run ./cmd/trade-hub
 ```
 
-Put the generated key in `ENCRYPTION_KEY`. Set `BROKERS=angel,paper` to enable the paper broker.
+Put the generated key in `ENCRYPTION_KEY`. Set `BROKERS=angelone,paper` to enable the paper broker.
 
 Tests: `TEST_REDIS_URL=redis://127.0.0.1:6402/15 TEST_MONGO_URI=mongodb://127.0.0.1:27047 go test -race ./...` (Redis and Mongo tests skip without them).
 
@@ -24,6 +24,8 @@ Request/reply. Every reply is `{success, message, data}`; failures carry `data.c
 | `trade.account.link` | `user_id, broker, account_tag, credentials` |
 | `trade.account.list` | `user_id` |
 | `trade.account.update` | `user_id, account_id, account_tag?, credentials?` |
+| `trade.account.login_url` | `user_id, account_id, redirect_url` |
+| `trade.account.connect` | `user_id, account_id, params` |
 | `trade.account.unlink` | `user_id, account_id` |
 | `trade.order.place` | `user_id, account_id, client_order_id, token, side, product, type, quantity, price, trigger_price` |
 | `trade.order.modify` | `user_id, account_id, order_id, token, side, product, type, quantity, price, trigger_price` |
@@ -44,7 +46,7 @@ Tokens: `NSE:EQ:RELIANCE`, `NFO:FUT:NIFTY:20261027`, `NFO:OPT:NIFTY:20261027:250
 
 | Broker | Fields |
 | --- | --- |
-| `angel` | `client_id, api_key, mpin, totp_secret` |
+| `angelone` | `client_id, api_key` (log in through `login_url` → `connect`); `mpin, totp_secret` optional for automatic login |
 | `paper` | `client_id` |
 
 Angel One accepts orders only from the static IP registered on the SmartAPI app.
