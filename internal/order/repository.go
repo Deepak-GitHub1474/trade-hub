@@ -57,13 +57,16 @@ func (r *Repository) Apply(ctx context.Context, accountID string, st broker.Orde
 	if st.Tag != "" {
 		match = append(match, bson.M{"tag": st.Tag})
 	}
-	filter := bson.M{"account_id": accountID, "$or": match, "$nor": bson.A{bson.M{
-		"order_id": st.OrderID, "status": st.Status, "filled_quantity": st.FilledQuantity, "average_price": st.AveragePrice,
-	}}}
-	res, err := r.col.UpdateOne(ctx, filter, bson.M{"$set": bson.M{
-		"order_id": st.OrderID, "status": st.Status, "filled_quantity": st.FilledQuantity,
-		"average_price": st.AveragePrice, "message": st.Message, "updated_at": time.Now().UTC(),
-	}})
+	state := bson.M{
+		"order_id": st.OrderID, "status": st.Status, "type": st.Type, "quantity": st.Quantity, "price": st.Price,
+		"trigger_price": st.TriggerPrice, "filled_quantity": st.FilledQuantity, "average_price": st.AveragePrice,
+	}
+	filter := bson.M{"account_id": accountID, "$or": match, "$nor": bson.A{state}}
+	set := bson.M{"message": st.Message, "updated_at": time.Now().UTC()}
+	for k, v := range state {
+		set[k] = v
+	}
+	res, err := r.col.UpdateOne(ctx, filter, bson.M{"$set": set})
 	if err != nil {
 		return false, err
 	}
