@@ -90,7 +90,7 @@ func TestScripStrings(t *testing.T) {
 func TestOrderBookRow(t *testing.T) {
 	a := &Angel{catalog: &catalog{byBroker: map[string]string{"NSE|2885": "NSE:EQ:RELIANCE"}}}
 	var rows []bookRow
-	raw := `[{"orderid":"201020000000080","ordertag":"ad68f0602eb87da3","tradingsymbol":"RELIANCE-EQ","symboltoken":"2885","exchange":"NSE","transactiontype":"BUY","ordertype":"STOPLOSS_LIMIT","producttype":"DELIVERY","quantity":"10","filledshares":"4","averageprice":2850.5,"price":2851,"triggerprice":"2849.5","orderstatus":"trigger pending","text":"","updatetime":"20-Oct-2026 09:20:01"}]`
+	raw := `[{"orderid":"201020000000080","ordertag":"ad68f0602eb87da3","tradingsymbol":"RELIANCE-EQ","symboltoken":"2885","exchange":"NSE","transactiontype":"BUY","ordertype":"STOPLOSS_LIMIT","producttype":"DELIVERY","quantity":"10","filledshares":"4","averageprice":2850.5,"price":2851,"triggerprice":"2849.5","orderstatus":"trigger pending","text":" ","updatetime":"20-Oct-2026 09:20:01"}]`
 	if err := json.Unmarshal([]byte(raw), &rows); err != nil {
 		t.Fatal(err)
 	}

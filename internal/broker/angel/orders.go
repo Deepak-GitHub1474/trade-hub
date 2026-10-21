@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"trade-hub/internal/broker"
 )
@@ -105,7 +106,7 @@ func (a *Angel) orderStatus(r bookRow) broker.OrderStatus {
 		Exchange: r.Exchange, Symbol: r.TradingSymbol, Side: broker.Side(r.TransactionType),
 		Product: product(r.ProductType), Type: orderType(r.OrderType), Quantity: int(r.Quantity),
 		FilledQuantity: int(r.FilledShares), Price: float64(r.Price), TriggerPrice: float64(r.TriggerPrice),
-		AveragePrice: float64(r.AveragePrice), Status: status(r.OrderStatus), Message: r.Text,
+		AveragePrice: float64(r.AveragePrice), Status: status(r.OrderStatus), Message: strings.TrimSpace(r.Text),
 		UpdatedAt: parseTime(r.UpdateTime),
 	}
 }
