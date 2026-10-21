@@ -73,6 +73,7 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	accounts := account.NewService(accountRepo, vault, brokers, rdb, log)
 	orders := order.NewService(orderRepo, accounts, order.NewGuard(rdb, cfg.OrdersPerSecond), rdb, log)
 	streams := stream.NewManager(ctx, accounts, orders, srv, log)
+	accounts.OnChange(streams.Drop)
 
 	for _, register := range []func() error{
 		func() error { return account.Register(srv, accounts) },

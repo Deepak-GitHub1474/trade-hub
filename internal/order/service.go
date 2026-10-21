@@ -252,4 +252,4 @@ func newTag() string {
 	return hex.EncodeToString(b)
 }
 
-func bookKey(accountID string) string { return "th:book:" + accountID }
+func bookKey(accountID string) string { return database.AccountKey(database.KeyBook, accountID) }

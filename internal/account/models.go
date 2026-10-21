@@ -36,6 +36,13 @@ type ListRequest struct {
 	UserID string `json:"user_id"`
 }
 
+type UpdateRequest struct {
+	UserID      string            `json:"user_id"`
+	AccountID   string            `json:"account_id"`
+	AccountTag  *string           `json:"account_tag"`
+	Credentials map[string]string `json:"credentials"`
+}
+
 type UnlinkRequest struct {
 	UserID    string `json:"user_id"`
 	AccountID string `json:"account_id"`

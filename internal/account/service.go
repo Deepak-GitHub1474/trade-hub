@@ -16,6 +16,7 @@ import (
 	"golang.org/x/sync/singleflight"
 
 	"trade-hub/internal/broker"
+	"trade-hub/internal/database"
 	"trade-hub/internal/response"
 )
 
@@ -39,6 +40,7 @@ type Service struct {
 	redis   *redis.Client
 	log     *slog.Logger
 	logins  singleflight.Group
+	changed func(accountID string)
 }
 
 func NewService(repo *Repository, vault *Vault, brokers broker.Registry, rdb *redis.Client, log *slog.Logger) *Service {
@@ -56,26 +58,17 @@ func (s *Service) Link(ctx context.Context, req LinkRequest) (View, error) {
 	case len(req.AccountTag) > maxAccountTag:
 		return View{}, response.New(response.CodeBadRequest, fmt.Sprintf("account_tag can be at most %d characters.", maxAccountTag))
 	}
-	b, err := s.brokers.Get(strings.ToLower(req.Broker))
-	if err != nil {
-		return View{}, err
-	}
-	loginCtx, cancel := context.WithTimeout(ctx, loginTimeout)
-	defer cancel()
-	sess, err := b.Login(loginCtx, req.Credentials)
+	brokerName := strings.ToLower(req.Broker)
+	sess, err := s.verify(ctx, brokerName, req.Credentials)
 	if err != nil {
 		return View{}, err
 	}
 	now := time.Now().UTC()
 	acc := Account{
-		ID: bson.NewObjectID(), UserID: req.UserID, Broker: b.Name(), ClientID: clientID,
+		ID: bson.NewObjectID(), UserID: req.UserID, Broker: brokerName, ClientID: clientID,
 		AccountTag: strings.TrimSpace(req.AccountTag), CreatedAt: now, UpdatedAt: now,
 	}
-	plain, err := json.Marshal(req.Credentials)
-	if err != nil {
-		return View{}, err
-	}
-	if acc.Credentials, err = s.vault.Seal(plain, s.bind(acc)); err != nil {
+	if acc.Credentials, err = s.seal(acc, req.Credentials); err != nil {
 		return View{}, err
 	}
 	if err := s.repo.Insert(ctx, acc); err != nil {
@@ -119,9 +112,84 @@ func (s *Service) Unlink(ctx context.Context, userID, accountID string) error {
 	if err := s.repo.Delete(ctx, userID, id); err != nil {
 		return notFound(err)
 	}
-	s.redis.Del(ctx, sessionKey(accountID))
+	s.forget(ctx, accountID)
 	s.log.Info("account unlinked", "user_id", userID, "account_id", accountID)
 	return nil
+}
+
+func (s *Service) Update(ctx context.Context, req UpdateRequest) (View, error) {
+	if err := checkUser(req.UserID); err != nil {
+		return View{}, err
+	}
+	id, err := parseID(req.AccountID)
+	if err != nil {
+		return View{}, err
+	}
+	a, err := s.repo.Find(ctx, req.UserID, id)
+	if err != nil {
+		return View{}, notFound(err)
+	}
+	if req.AccountTag == nil && req.Credentials == nil {
+		return View{}, response.New(response.CodeBadRequest, "Nothing to update.")
+	}
+	set := bson.M{"updated_at": time.Now().UTC()}
+	if req.AccountTag != nil {
+		tag := strings.TrimSpace(*req.AccountTag)
+		if len(tag) > maxAccountTag {
+			return View{}, response.New(response.CodeBadRequest, fmt.Sprintf("account_tag can be at most %d characters.", maxAccountTag))
+		}
+		a.AccountTag, set["account_tag"] = tag, tag
+	}
+	var sess broker.Session
+	if req.Credentials != nil {
+		if strings.TrimSpace(req.Credentials["client_id"]) != a.ClientID {
+			return View{}, response.New(response.CodeBadRequest, "client_id cannot change. Link it as a new account.")
+		}
+		if sess, err = s.verify(ctx, a.Broker, req.Credentials); err != nil {
+			return View{}, err
+		}
+		if set["credentials"], err = s.seal(a, req.Credentials); err != nil {
+			return View{}, err
+		}
+	}
+	if err := s.repo.Update(ctx, req.UserID, id, set); err != nil {
+		return View{}, notFound(err)
+	}
+	if req.Credentials != nil {
+		s.forget(ctx, req.AccountID)
+		s.store(ctx, a, sess)
+	}
+	s.log.Info("account updated", "user_id", req.UserID, "account_id", req.AccountID, "credentials", req.Credentials != nil)
+	return a.View(), nil
+}
+
+func (s *Service) verify(ctx context.Context, brokerName string, creds broker.Credentials) (broker.Session, error) {
+	b, err := s.brokers.Get(brokerName)
+	if err != nil {
+		return broker.Session{}, err
+	}
+	loginCtx, cancel := context.WithTimeout(ctx, loginTimeout)
+	defer cancel()
+	return b.Login(loginCtx, creds)
+}
+
+func (s *Service) seal(a Account, creds broker.Credentials) ([]byte, error) {
+	plain, err := json.Marshal(creds)
+	if err != nil {
+		return nil, err
+	}
+	return s.vault.Seal(plain, s.bind(a))
+}
+
+func (s *Service) OnChange(fn func(accountID string)) {
+	s.changed = fn
+}
+
+func (s *Service) forget(ctx context.Context, accountID string) {
+	if s.changed != nil {
+		s.changed(accountID)
+	}
+	s.redis.Del(ctx, database.AccountKeys(accountID)...)
 }
 
 func (s *Service) Resolve(ctx context.Context, userID, accountID string) (Account, error) {
@@ -283,9 +351,9 @@ func notFound(err error) error {
 	return err
 }
 
-func sessionKey(id string) string { return "th:session:" + id }
+func sessionKey(id string) string { return database.AccountKey(database.KeySession, id) }
 
-func cooldownKey(id string) string { return "th:login:" + id }
+func cooldownKey(id string) string { return database.AccountKey(database.KeyLogin, id) }
 
 func dailyKey(id string, now time.Time) string {
 	return "th:logins:" + id + ":" + now.In(ist).Format("20060102")

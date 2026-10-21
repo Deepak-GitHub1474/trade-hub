@@ -56,6 +56,14 @@ func (r *Repository) List(ctx context.Context, userID string) ([]Account, error)
 	return out, cur.All(ctx, &out)
 }
 
+func (r *Repository) Update(ctx context.Context, userID string, id bson.ObjectID, set bson.M) error {
+	res, err := r.col.UpdateOne(ctx, bson.M{"_id": id, "user_id": userID}, bson.M{"$set": set})
+	if err == nil && res.MatchedCount == 0 {
+		return errNotFound
+	}
+	return err
+}
+
 func (r *Repository) Delete(ctx context.Context, userID string, id bson.ObjectID) error {
 	res, err := r.col.DeleteOne(ctx, bson.M{"_id": id, "user_id": userID})
 	if err == nil && res.DeletedCount == 0 {

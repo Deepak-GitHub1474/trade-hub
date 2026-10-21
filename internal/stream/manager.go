@@ -90,6 +90,15 @@ func (m *Manager) Lease(ctx context.Context, userID string) (int, error) {
 	return len(accounts), nil
 }
 
+func (m *Manager) Drop(accountID string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if l, ok := m.live[accountID]; ok {
+		l.cancel()
+		delete(m.live, accountID)
+	}
+}
+
 func (m *Manager) Sweep(ctx context.Context) {
 	t := time.NewTicker(sweepEvery)
 	defer t.Stop()

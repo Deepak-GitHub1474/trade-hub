@@ -23,6 +23,7 @@ Request/reply. Every reply is `{success, message, data}`; failures carry `data.c
 | --- | --- |
 | `trade.account.link` | `user_id, broker, account_tag, credentials` |
 | `trade.account.list` | `user_id` |
+| `trade.account.update` | `user_id, account_id, account_tag?, credentials?` |
 | `trade.account.unlink` | `user_id, account_id` |
 | `trade.order.place` | `user_id, account_id, client_order_id, token, side, product, type, quantity, price, trigger_price` |
 | `trade.order.modify` | `user_id, account_id, order_id, token, side, product, type, quantity, price, trigger_price` |

@@ -7,6 +7,7 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
+	"trade-hub/internal/database"
 	"trade-hub/internal/response"
 )
 
@@ -74,7 +75,7 @@ func (g *Guard) Acquire(ctx context.Context, accountID string) error {
 func (g *Guard) reserve(ctx context.Context, accountID string) (time.Duration, error) {
 	ms := func(d time.Duration) string { return strconv.FormatInt(d.Milliseconds(), 10) }
 	now := strconv.FormatInt(g.now().UnixMilli(), 10)
-	wait, err := reserveSlot.Run(ctx, g.redis, []string{"th:rate:" + accountID},
+	wait, err := reserveSlot.Run(ctx, g.redis, []string{database.AccountKey(database.KeyRate, accountID)},
 		now, ms(g.interval), ms(g.burst), ms(maxRateWait)).Int64()
 	if err != nil {
 		return 0, err

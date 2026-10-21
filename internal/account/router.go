@@ -25,6 +25,14 @@ func Register(srv *bus.Server, svc *Service) error {
 			views, err := svc.List(ctx, req.UserID)
 			return bus.Reply("Broker accounts fetched.", views, err)
 		},
+		"trade.account.update": func(ctx context.Context, data []byte) response.Envelope {
+			req, err := bus.Decode[UpdateRequest](data)
+			if err != nil {
+				return response.Fail(err)
+			}
+			view, err := svc.Update(ctx, req)
+			return bus.Reply("Broker account updated.", view, err)
+		},
 		"trade.account.unlink": func(ctx context.Context, data []byte) response.Envelope {
 			req, err := bus.Decode[UnlinkRequest](data)
 			if err != nil {

@@ -23,15 +23,15 @@ func NewService(acc *account.Service, rdb *redis.Client) *Service {
 }
 
 func (s *Service) Positions(ctx context.Context, req Request) ([]broker.Position, error) {
-	return read(ctx, s, req, "positions", 2*time.Second, broker.Broker.Positions, []broker.Position{})
+	return read(ctx, s, req, database.KeyPositions, 2*time.Second, broker.Broker.Positions, []broker.Position{})
 }
 
 func (s *Service) Holdings(ctx context.Context, req Request) ([]broker.Holding, error) {
-	return read(ctx, s, req, "holdings", 5*time.Second, broker.Broker.Holdings, []broker.Holding{})
+	return read(ctx, s, req, database.KeyHoldings, 5*time.Second, broker.Broker.Holdings, []broker.Holding{})
 }
 
 func (s *Service) Funds(ctx context.Context, req Request) (broker.Funds, error) {
-	return read(ctx, s, req, "funds", 3*time.Second, broker.Broker.Funds, broker.Funds{})
+	return read(ctx, s, req, database.KeyFunds, 3*time.Second, broker.Broker.Funds, broker.Funds{})
 }
 
 func read[T any](ctx context.Context, s *Service, req Request, kind string, ttl time.Duration,
@@ -40,7 +40,7 @@ func read[T any](ctx context.Context, s *Service, req Request, kind string, ttl 
 	if err != nil {
 		return empty, err
 	}
-	key := "th:" + kind + ":" + acc.ID.Hex()
+	key := database.AccountKey(kind, acc.ID.Hex())
 	return database.Cached(ctx, s.redis, key, ttl, func() (T, error) {
 		out := empty
 		err := s.accounts.WithSession(ctx, acc, func(b broker.Broker, sess broker.Session) error {
