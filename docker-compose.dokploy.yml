@@ -15,6 +15,11 @@ services:
   mongo:
     image: mongo:7
     volumes: ["mongo-data:/data/db"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
     restart: unless-stopped
     networks: [default]
 
@@ -22,6 +27,11 @@ services:
     image: redis:7-alpine
     command: ["redis-server", "--appendonly", "yes"]
     volumes: ["redis-data:/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
     restart: unless-stopped
     networks: [default]
 
@@ -32,7 +42,13 @@ services:
       NATS_URL: nats://trade_hub:${NATS_TRADE_HUB_PASSWORD}@nats:4222
       MONGO_URI: mongodb://mongo:27017
       REDIS_URL: redis://redis:6379/0
-    depends_on: [nats, mongo, redis]
+    depends_on:
+      nats:
+        condition: service_started
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     restart: unless-stopped
     networks: [default]
 
