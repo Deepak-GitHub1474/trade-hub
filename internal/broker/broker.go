@@ -126,6 +126,19 @@ type Holding struct {
 	PnL          float64 `json:"pnl"`
 }
 
+type Trade struct {
+	TradeID  string  `json:"trade_id"`
+	OrderID  string  `json:"order_id"`
+	Token    string  `json:"token,omitempty"`
+	Exchange string  `json:"exchange"`
+	Symbol   string  `json:"symbol"`
+	Side     Side    `json:"side"`
+	Product  Product `json:"product"`
+	Quantity int     `json:"quantity"`
+	Price    float64 `json:"price"`
+	Time     string  `json:"time"`
+}
+
 type Funds struct {
 	Available      float64 `json:"available"`
 	Used           float64 `json:"used"`
@@ -153,6 +166,7 @@ type Broker interface {
 	Cancel(ctx context.Context, s Session, c Cancel) error
 	Margin(ctx context.Context, s Session, o Order) (float64, error)
 	Orders(ctx context.Context, s Session) ([]OrderStatus, error)
+	Trades(ctx context.Context, s Session) ([]Trade, error)
 	Positions(ctx context.Context, s Session) ([]Position, error)
 	Holdings(ctx context.Context, s Session) ([]Holding, error)
 	Funds(ctx context.Context, s Session) (Funds, error)

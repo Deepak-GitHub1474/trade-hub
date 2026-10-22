@@ -25,6 +25,14 @@ func Register(srv *bus.Server, svc *Service) error {
 			v, err := svc.Holdings(ctx, req)
 			return bus.Reply("Holdings fetched.", v, err)
 		},
+		"trade.portfolio.trades": func(ctx context.Context, data []byte) response.Envelope {
+			req, err := bus.Decode[Request](data)
+			if err != nil {
+				return response.Fail(err)
+			}
+			v, err := svc.Trades(ctx, req)
+			return bus.Reply("Trades fetched.", v, err)
+		},
 		"trade.portfolio.funds": func(ctx context.Context, data []byte) response.Envelope {
 			req, err := bus.Decode[Request](data)
 			if err != nil {

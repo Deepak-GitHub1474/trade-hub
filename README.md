@@ -36,6 +36,7 @@ Request/reply. Every reply is `{success, message, data}`; failures carry `data.c
 | `trade.portfolio.positions` | `user_id, account_id` |
 | `trade.portfolio.holdings` | `user_id, account_id` |
 | `trade.portfolio.funds` | `user_id, account_id` |
+| `trade.portfolio.trades` | `user_id, account_id` |
 | `trade.stream.lease` | `user_id` |
 | `trade.health` | `{}` |
 

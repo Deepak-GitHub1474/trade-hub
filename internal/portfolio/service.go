@@ -30,6 +30,10 @@ func (s *Service) Holdings(ctx context.Context, req Request) ([]broker.Holding, 
 	return read(ctx, s, req, database.KeyHoldings, 5*time.Second, broker.Broker.Holdings, []broker.Holding{})
 }
 
+func (s *Service) Trades(ctx context.Context, req Request) ([]broker.Trade, error) {
+	return read(ctx, s, req, database.KeyTrades, 3*time.Second, broker.Broker.Trades, []broker.Trade{})
+}
+
 func (s *Service) Funds(ctx context.Context, req Request) (broker.Funds, error) {
 	return read(ctx, s, req, database.KeyFunds, 3*time.Second, broker.Broker.Funds, broker.Funds{})
 }

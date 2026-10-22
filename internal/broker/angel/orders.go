@@ -14,7 +14,21 @@ const (
 	modifyPath = "/rest/secure/angelbroking/order/v1/modifyOrder"
 	cancelPath = "/rest/secure/angelbroking/order/v1/cancelOrder"
 	bookPath   = "/rest/secure/angelbroking/order/v1/getOrderBook"
+	tradesPath = "/rest/secure/angelbroking/order/v1/getTradeBook"
 )
+
+type tradeRow struct {
+	OrderID         string `json:"orderid"`
+	FillID          string `json:"fillid"`
+	TradingSymbol   string `json:"tradingsymbol"`
+	SymbolToken     string `json:"symboltoken"`
+	Exchange        string `json:"exchange"`
+	TransactionType string `json:"transactiontype"`
+	ProductType     string `json:"producttype"`
+	FillSize        num    `json:"fillsize"`
+	FillPrice       num    `json:"fillprice"`
+	FillTime        string `json:"filltime"`
+}
 
 type orderBody struct {
 	Variety         string `json:"variety"`
@@ -109,4 +123,41 @@ func (a *Angel) orderStatus(r bookRow) broker.OrderStatus {
 		AveragePrice: float64(r.AveragePrice), Status: status(r.OrderStatus), Message: strings.TrimSpace(r.Text),
 		UpdatedAt: parseTime(r.UpdateTime),
 	}
+}
+
+func (a *Angel) Trades(ctx context.Context, s broker.Session) ([]broker.Trade, error) {
+	var rows []tradeRow
+	if err := a.do(ctx, s, http.MethodGet, tradesPath, nil, &rows); err != nil {
+		return nil, err
+	}
+	var book map[string]bookRow
+	out := make([]broker.Trade, 0, len(rows))
+	for _, r := range rows {
+		if r.SymbolToken == "" {
+			if book == nil {
+				book = a.bookByID(ctx, s)
+			}
+			if o, ok := book[r.OrderID]; ok {
+				r.SymbolToken, r.Exchange = o.SymbolToken, o.Exchange
+			}
+		}
+		out = append(out, broker.Trade{
+			TradeID: r.FillID, OrderID: r.OrderID, Token: a.catalog.canonical(r.Exchange, r.SymbolToken),
+			Exchange: r.Exchange, Symbol: r.TradingSymbol, Side: broker.Side(r.TransactionType),
+			Product: product(r.ProductType), Quantity: int(r.FillSize), Price: float64(r.FillPrice), Time: r.FillTime,
+		})
+	}
+	return out, nil
+}
+
+func (a *Angel) bookByID(ctx context.Context, s broker.Session) map[string]bookRow {
+	var rows []bookRow
+	out := map[string]bookRow{}
+	if err := a.do(ctx, s, http.MethodGet, bookPath, nil, &rows); err != nil {
+		return out
+	}
+	for _, r := range rows {
+		out[r.OrderID] = r
+	}
+	return out
 }

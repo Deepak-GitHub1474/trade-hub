@@ -125,6 +125,23 @@ func (p *Paper) Orders(_ context.Context, s broker.Session) ([]broker.OrderStatu
 	return append([]broker.OrderStatus(nil), p.book(s).orders...), nil
 }
 
+func (p *Paper) Trades(_ context.Context, s broker.Session) ([]broker.Trade, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	out := []broker.Trade{}
+	for _, o := range p.book(s).orders {
+		if o.Status != broker.Complete {
+			continue
+		}
+		out = append(out, broker.Trade{
+			TradeID: o.OrderID, OrderID: o.OrderID, Token: o.Token, Exchange: o.Exchange, Symbol: o.Symbol,
+			Side: o.Side, Product: o.Product, Quantity: o.FilledQuantity, Price: o.AveragePrice,
+			Time: o.UpdatedAt.Format("15:04:05"),
+		})
+	}
+	return out, nil
+}
+
 func (p *Paper) Positions(_ context.Context, s broker.Session) ([]broker.Position, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()

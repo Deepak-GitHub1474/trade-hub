@@ -8,9 +8,10 @@ const (
 	KeyPositions = "positions"
 	KeyHoldings  = "holdings"
 	KeyFunds     = "funds"
+	KeyTrades    = "trades"
 )
 
-var accountKinds = []string{KeySession, KeyLogin, KeyRate, KeyBook, KeyPositions, KeyHoldings, KeyFunds}
+var accountKinds = []string{KeySession, KeyLogin, KeyRate, KeyBook, KeyPositions, KeyHoldings, KeyFunds, KeyTrades}
 
 func AccountKey(kind, accountID string) string { return "th:" + kind + ":" + accountID }
 
