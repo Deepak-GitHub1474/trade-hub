@@ -30,6 +30,7 @@ Request/reply. Every reply is `{success, message, data}`; failures carry `data.c
 | `trade.order.place` | `user_id, account_id, client_order_id, token, side, product, type, quantity, price, trigger_price` |
 | `trade.order.modify` | `user_id, account_id, order_id, token, side, product, type, quantity, price, trigger_price` |
 | `trade.order.cancel` | `user_id, account_id, order_id, type` |
+| `trade.order.margin` | `user_id, account_id, token, side, product, type, quantity, price, trigger_price` |
 | `trade.order.list` | `user_id, account_id` |
 | `trade.order.history` | `user_id, account_id, before, limit` |
 | `trade.portfolio.positions` | `user_id, account_id` |

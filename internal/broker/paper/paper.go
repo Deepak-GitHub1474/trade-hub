@@ -144,7 +144,11 @@ func (p *Paper) Funds(_ context.Context, s broker.Session) (broker.Funds, error)
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	used := p.book(s).used
-	return broker.Funds{Total: capital, Used: used, Available: capital - used}, nil
+	return broker.Funds{OpeningBalance: capital, Used: used, Available: capital - used}, nil
+}
+
+func (p *Paper) Margin(_ context.Context, _ broker.Session, o broker.Order) (float64, error) {
+	return float64(o.Quantity) * o.Price, nil
 }
 
 func (p *Paper) Stream(ctx context.Context, s broker.Session, onUpdate func(broker.OrderStatus)) error {
@@ -212,14 +216,18 @@ func fill(b *book, st *broker.OrderStatus) {
 	if st.Side == broker.Buy {
 		pos.BuyPrice = weighted(pos.BuyPrice, pos.BuyQuantity, st.Price, st.Quantity)
 		pos.BuyQuantity += st.Quantity
+		pos.BuyValue += value
 		b.used += value
 	} else {
 		pos.SellPrice = weighted(pos.SellPrice, pos.SellQuantity, st.Price, st.Quantity)
 		pos.SellQuantity += st.Quantity
+		pos.SellValue += value
 		b.used -= value
 	}
 	pos.Quantity = pos.BuyQuantity - pos.SellQuantity
-	pos.LastPrice = st.Price
+	if pos.Quantity != 0 {
+		pos.AveragePrice = (pos.BuyValue - pos.SellValue) / float64(pos.Quantity)
+	}
 }
 
 func weighted(avg float64, qty int, price float64, add int) float64 {

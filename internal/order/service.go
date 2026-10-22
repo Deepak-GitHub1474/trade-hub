@@ -162,6 +162,31 @@ func (s *Service) Cancel(ctx context.Context, req CancelRequest) error {
 	return err
 }
 
+func (s *Service) Margin(ctx context.Context, req MarginRequest) (MarginReply, error) {
+	if err := checkTicket(req.Ticket); err != nil {
+		return MarginReply{}, err
+	}
+	acc, err := s.accounts.Resolve(ctx, req.UserID, req.AccountID)
+	if err != nil {
+		return MarginReply{}, err
+	}
+	var out MarginReply
+	err = s.accounts.WithSession(ctx, acc, func(b broker.Broker, sess broker.Session) error {
+		inst, err := b.Instrument(ctx, req.Token)
+		if err != nil {
+			return err
+		}
+		if err := checkInstrument(req.Ticket, inst); err != nil {
+			return err
+		}
+		callCtx, cancel := context.WithTimeout(ctx, callTimeout)
+		defer cancel()
+		out.Required, err = b.Margin(callCtx, sess, req.Ticket.order(inst, ""))
+		return err
+	})
+	return out, err
+}
+
 func (s *Service) List(ctx context.Context, req ListRequest) ([]broker.OrderStatus, error) {
 	acc, err := s.accounts.Resolve(ctx, req.UserID, req.AccountID)
 	if err != nil {

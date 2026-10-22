@@ -60,6 +60,16 @@ type ModifyRequest struct {
 	Ticket
 }
 
+type MarginRequest struct {
+	UserID    string `json:"user_id"`
+	AccountID string `json:"account_id"`
+	Ticket
+}
+
+type MarginReply struct {
+	Required float64 `json:"required"`
+}
+
 type CancelRequest struct {
 	UserID    string           `json:"user_id"`
 	AccountID string           `json:"account_id"`

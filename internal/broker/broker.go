@@ -98,19 +98,19 @@ type OrderStatus struct {
 }
 
 type Position struct {
-	Token        string  `json:"token,omitempty"`
-	Exchange     string  `json:"exchange"`
-	Symbol       string  `json:"symbol"`
-	Product      Product `json:"product"`
-	Quantity     int     `json:"quantity"`
-	BuyQuantity  int     `json:"buy_quantity"`
-	SellQuantity int     `json:"sell_quantity"`
-	BuyPrice     float64 `json:"buy_price"`
-	SellPrice    float64 `json:"sell_price"`
-	AveragePrice float64 `json:"average_price"`
-	LastPrice    float64 `json:"last_price"`
-	Realised     float64 `json:"realised"`
-	Unrealised   float64 `json:"unrealised"`
+	Token             string  `json:"token,omitempty"`
+	Exchange          string  `json:"exchange"`
+	Symbol            string  `json:"symbol"`
+	Product           Product `json:"product"`
+	Quantity          int     `json:"quantity"`
+	OvernightQuantity int     `json:"overnight_quantity"`
+	BuyQuantity       int     `json:"buy_quantity"`
+	SellQuantity      int     `json:"sell_quantity"`
+	BuyPrice          float64 `json:"buy_price"`
+	SellPrice         float64 `json:"sell_price"`
+	BuyValue          float64 `json:"buy_value"`
+	SellValue         float64 `json:"sell_value"`
+	AveragePrice      float64 `json:"average_price"`
 }
 
 type Holding struct {
@@ -127,9 +127,17 @@ type Holding struct {
 }
 
 type Funds struct {
-	Available float64 `json:"available"`
-	Used      float64 `json:"used"`
-	Total     float64 `json:"total"`
+	Available      float64 `json:"available"`
+	Used           float64 `json:"used"`
+	OpeningBalance float64 `json:"opening_balance"`
+	PayIn          float64 `json:"pay_in"`
+	PayOut         float64 `json:"pay_out"`
+	Collateral     float64 `json:"collateral"`
+	Span           float64 `json:"span"`
+	Exposure       float64 `json:"exposure"`
+	OptionPremium  float64 `json:"option_premium"`
+	RealisedPnL    float64 `json:"realised_pnl"`
+	UnrealisedPnL  float64 `json:"unrealised_pnl"`
 }
 
 type Broker interface {
@@ -143,6 +151,7 @@ type Broker interface {
 	Place(ctx context.Context, s Session, o Order) (string, error)
 	Modify(ctx context.Context, s Session, m Modify) error
 	Cancel(ctx context.Context, s Session, c Cancel) error
+	Margin(ctx context.Context, s Session, o Order) (float64, error)
 	Orders(ctx context.Context, s Session) ([]OrderStatus, error)
 	Positions(ctx context.Context, s Session) ([]Position, error)
 	Holdings(ctx context.Context, s Session) ([]Holding, error)
