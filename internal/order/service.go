@@ -247,6 +247,18 @@ func (s *Service) forgetBook(ctx context.Context, accountID string) {
 	}
 }
 
+func (s *Service) ForgetReads(ctx context.Context, accountID string) {
+	if s.redis == nil {
+		return
+	}
+	kinds := []string{database.KeyBook, database.KeyPositions, database.KeyHoldings, database.KeyTrades, database.KeyFunds}
+	keys := make([]string, len(kinds))
+	for i, kind := range kinds {
+		keys[i] = database.AccountKey(kind, accountID)
+	}
+	database.Forget(ctx, s.redis, keys...)
+}
+
 func outcome(err error) (broker.Status, string) {
 	switch {
 	case err == nil:

@@ -142,6 +142,7 @@ func (m *Manager) run(ctx context.Context, acc account.Account) {
 		err := m.accounts.WithSession(ctx, acc, func(b broker.Broker, sess broker.Session) error {
 			return b.Stream(ctx, sess, func(st broker.OrderStatus) {
 				m.orders.Apply(ctx, id, st)
+				m.orders.ForgetReads(ctx, id)
 				m.srv.Publish(subject, Update{AccountID: id, Order: st})
 			})
 		})
