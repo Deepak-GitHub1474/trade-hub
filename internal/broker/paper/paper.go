@@ -164,8 +164,45 @@ func (p *Paper) Funds(_ context.Context, s broker.Session) (broker.Funds, error)
 	return broker.Funds{OpeningBalance: capital, Used: used, Available: capital - used}, nil
 }
 
-func (p *Paper) Margin(_ context.Context, _ broker.Session, o broker.Order) (float64, error) {
-	return float64(o.Quantity) * o.Price, nil
+func (p *Paper) Margin(_ context.Context, _ broker.Session, orders []broker.Order) (float64, error) {
+	total := 0.0
+	for _, o := range orders {
+		total += float64(o.Quantity) * o.Price
+	}
+	return total, nil
+}
+
+func (p *Paper) Convert(_ context.Context, s broker.Session, c broker.Convert) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	b := p.book(s)
+	from, ok := b.positions[c.Instrument.Token+"|"+string(c.From)]
+	if !ok || from.Quantity == 0 || (from.Quantity > 0) != (c.Side == broker.Buy) || c.Quantity > abs(from.Quantity) {
+		return broker.Refused("No matching open position to convert.")
+	}
+	key := c.Instrument.Token + "|" + string(c.To)
+	to, ok := b.positions[key]
+	if !ok {
+		to = &broker.Position{Token: from.Token, Exchange: from.Exchange, Symbol: from.Symbol, Product: c.To}
+		b.positions[key] = to
+	}
+	value := float64(c.Quantity) * from.AveragePrice
+	if c.Side == broker.Buy {
+		from.SellQuantity, from.SellValue = from.SellQuantity+c.Quantity, from.SellValue+value
+		to.BuyPrice = weighted(to.BuyPrice, to.BuyQuantity, from.AveragePrice, c.Quantity)
+		to.BuyQuantity, to.BuyValue = to.BuyQuantity+c.Quantity, to.BuyValue+value
+	} else {
+		from.BuyQuantity, from.BuyValue = from.BuyQuantity+c.Quantity, from.BuyValue+value
+		to.SellPrice = weighted(to.SellPrice, to.SellQuantity, from.AveragePrice, c.Quantity)
+		to.SellQuantity, to.SellValue = to.SellQuantity+c.Quantity, to.SellValue+value
+	}
+	for _, pos := range []*broker.Position{from, to} {
+		pos.Quantity = pos.BuyQuantity - pos.SellQuantity
+		if pos.Quantity != 0 {
+			pos.AveragePrice = (pos.BuyValue - pos.SellValue) / float64(pos.Quantity)
+		}
+	}
+	return nil
 }
 
 func (p *Paper) Stream(ctx context.Context, s broker.Session, onUpdate func(broker.OrderStatus)) error {
@@ -252,4 +289,11 @@ func weighted(avg float64, qty int, price float64, add int) float64 {
 		return 0
 	}
 	return (avg*float64(qty) + price*float64(add)) / float64(qty+add)
+}
+
+func abs(n int) int {
+	if n < 0 {
+		return -n
+	}
+	return n
 }

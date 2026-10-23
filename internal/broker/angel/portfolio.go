@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"net/http"
+	"strconv"
 
 	"trade-hub/internal/broker"
 )
@@ -13,6 +14,7 @@ const (
 	holdingsPath  = "/rest/secure/angelbroking/portfolio/v1/getAllHolding"
 	fundsPath     = "/rest/secure/angelbroking/user/v1/getRMS"
 	marginPath    = "/rest/secure/angelbroking/margin/v1/batch"
+	convertPath   = "/rest/secure/angelbroking/order/v1/convertPosition"
 )
 
 type positionRow struct {
@@ -109,15 +111,32 @@ func (a *Angel) Funds(ctx context.Context, s broker.Session) (broker.Funds, erro
 	}, nil
 }
 
-func (a *Angel) Margin(ctx context.Context, s broker.Session, o broker.Order) (float64, error) {
-	leg := map[string]any{
-		"exchange": o.Instrument.Exchange, "qty": o.Quantity, "price": o.Price,
-		"productType": products[o.Product], "token": o.Instrument.BrokerToken,
-		"tradeType": string(o.Side), "orderType": orderTypes[o.Type].name,
+func (a *Angel) Margin(ctx context.Context, s broker.Session, orders []broker.Order) (float64, error) {
+	legs := make([]any, len(orders))
+	for i, o := range orders {
+		legs[i] = map[string]any{
+			"exchange": o.Instrument.Exchange, "qty": o.Quantity, "price": o.Price,
+			"productType": products[o.Product], "token": o.Instrument.BrokerToken,
+			"tradeType": string(o.Side), "orderType": orderTypes[o.Type].name,
+		}
 	}
 	var data struct {
 		Total num `json:"totalMarginRequired"`
 	}
-	err := a.do(ctx, s, http.MethodPost, marginPath, map[string]any{"positions": []any{leg}}, &data)
+	err := a.do(ctx, s, http.MethodPost, marginPath, map[string]any{"positions": legs}, &data)
 	return math.Round(float64(data.Total)*100) / 100, err
+}
+
+func (a *Angel) Convert(ctx context.Context, s broker.Session, c broker.Convert) error {
+	kind := "DAY"
+	if c.Overnight {
+		kind = "NET"
+	}
+	body := map[string]any{
+		"exchange": c.Instrument.Exchange, "symboltoken": c.Instrument.BrokerToken,
+		"tradingsymbol": c.Instrument.Symbol, "symbolname": "",
+		"oldproducttype": products[c.From], "newproducttype": products[c.To],
+		"transactiontype": string(c.Side), "quantity": strconv.Itoa(c.Quantity), "type": kind,
+	}
+	return a.do(ctx, s, http.MethodPost, convertPath, body, nil)
 }

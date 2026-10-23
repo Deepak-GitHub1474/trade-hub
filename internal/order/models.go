@@ -37,13 +37,13 @@ type Record struct {
 }
 
 type Ticket struct {
-	Token        string           `json:"token"`
-	Side         broker.Side      `json:"side"`
-	Product      broker.Product   `json:"product"`
-	Type         broker.OrderType `json:"type"`
-	Quantity     int              `json:"quantity"`
-	Price        float64          `json:"price"`
-	TriggerPrice float64          `json:"trigger_price"`
+	Token        string           `bson:"token" json:"token"`
+	Side         broker.Side      `bson:"side" json:"side"`
+	Product      broker.Product   `bson:"product" json:"product"`
+	Type         broker.OrderType `bson:"type" json:"type"`
+	Quantity     int              `bson:"quantity" json:"quantity"`
+	Price        float64          `bson:"price" json:"price"`
+	TriggerPrice float64          `bson:"trigger_price" json:"trigger_price"`
 }
 
 type PlaceRequest struct {
@@ -68,6 +68,17 @@ type MarginRequest struct {
 
 type MarginReply struct {
 	Required float64 `json:"required"`
+}
+
+type ConvertRequest struct {
+	UserID    string         `json:"user_id"`
+	AccountID string         `json:"account_id"`
+	Token     string         `json:"token"`
+	Side      broker.Side    `json:"side"`
+	Quantity  int            `json:"quantity"`
+	From      broker.Product `json:"from"`
+	To        broker.Product `json:"to"`
+	Overnight bool           `json:"overnight"`
 }
 
 type CancelRequest struct {

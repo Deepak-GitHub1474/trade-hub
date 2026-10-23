@@ -44,12 +44,16 @@ func Fail(err error) Envelope {
 	return FailWith(err, nil)
 }
 
-func FailWith(err error, extra map[string]any) Envelope {
-	code, message := CodeInternal, "Something went wrong. Please try again."
+func Describe(err error) (code, message string) {
 	var c coded
 	if errors.As(err, &c) {
-		code, message = c.Code(), c.Error()
+		return c.Code(), c.Error()
 	}
+	return CodeInternal, "Something went wrong. Please try again."
+}
+
+func FailWith(err error, extra map[string]any) Envelope {
+	code, message := Describe(err)
 	data := map[string]any{"code": code}
 	for k, v := range extra {
 		data[k] = v

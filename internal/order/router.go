@@ -34,12 +34,19 @@ func Register(srv *bus.Server, svc *Service) error {
 			}
 			return bus.Reply("Order cancelled.", nil, svc.Cancel(ctx, req))
 		},
+		"trade.order.convert": func(ctx context.Context, data []byte) response.Envelope {
+			req, err := bus.Decode[ConvertRequest](data)
+			if err != nil {
+				return response.Fail(err)
+			}
+			return bus.Reply("Position converted.", nil, svc.Convert(ctx, req))
+		},
 		"trade.order.margin": func(ctx context.Context, data []byte) response.Envelope {
 			req, err := bus.Decode[MarginRequest](data)
 			if err != nil {
 				return response.Fail(err)
 			}
-			margin, err := svc.Margin(ctx, req)
+			margin, err := svc.Margin(ctx, req.UserID, req.AccountID, []Ticket{req.Ticket})
 			return bus.Reply("Margin calculated.", margin, err)
 		},
 		"trade.order.list": func(ctx context.Context, data []byte) response.Envelope {

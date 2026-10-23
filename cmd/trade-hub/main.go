@@ -9,6 +9,7 @@ import (
 	"syscall"
 
 	"trade-hub/internal/account"
+	"trade-hub/internal/basket"
 	"trade-hub/internal/broker"
 	"trade-hub/internal/broker/angel"
 	"trade-hub/internal/broker/paper"
@@ -65,6 +66,10 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	basketRepo, err := basket.NewRepository(ctx, db)
+	if err != nil {
+		return err
+	}
 	nc, err := bus.Connect(cfg.NatsURL, log)
 	if err != nil {
 		return err
@@ -80,6 +85,7 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		func() error { return account.Register(srv, accounts) },
 		func() error { return order.Register(srv, orders) },
 		func() error { return portfolio.Register(srv, portfolio.NewService(accounts, rdb)) },
+		func() error { return basket.Register(srv, basket.NewService(basketRepo, orders, log)) },
 		streams.Register,
 		func() error { return srv.Routes(map[string]bus.Handler{"trade.health": health(cfg.Brokers)}) },
 	} {

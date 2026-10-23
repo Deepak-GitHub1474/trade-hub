@@ -60,7 +60,7 @@ func (s *Service) Place(ctx context.Context, req PlaceRequest) (Record, error) {
 	if !clientOrderIDPattern.MatchString(req.ClientOrderID) {
 		return Record{}, invalid("client_order_id must be 8-64 letters, digits, '-' or '_'.")
 	}
-	if err := checkTicket(req.Ticket); err != nil {
+	if err := CheckTicket(req.Ticket); err != nil {
 		return Record{}, err
 	}
 	acc, err := s.accounts.Resolve(ctx, req.UserID, req.AccountID)
@@ -116,7 +116,7 @@ func (s *Service) Modify(ctx context.Context, req ModifyRequest) error {
 	if req.OrderID == "" {
 		return invalid("order_id is required.")
 	}
-	if err := checkTicket(req.Ticket); err != nil {
+	if err := CheckTicket(req.Ticket); err != nil {
 		return err
 	}
 	acc, err := s.accounts.Resolve(ctx, req.UserID, req.AccountID)
@@ -162,26 +162,68 @@ func (s *Service) Cancel(ctx context.Context, req CancelRequest) error {
 	return err
 }
 
-func (s *Service) Margin(ctx context.Context, req MarginRequest) (MarginReply, error) {
-	if err := checkTicket(req.Ticket); err != nil {
-		return MarginReply{}, err
+func (s *Service) Convert(ctx context.Context, req ConvertRequest) error {
+	if err := checkConvert(req); err != nil {
+		return err
 	}
 	acc, err := s.accounts.Resolve(ctx, req.UserID, req.AccountID)
 	if err != nil {
-		return MarginReply{}, err
+		return err
 	}
-	var out MarginReply
+	if err := s.guard.Paused(ctx, req.UserID); err != nil {
+		return err
+	}
+	if err := s.guard.Acquire(ctx, acc.ID.Hex()); err != nil {
+		return err
+	}
 	err = s.accounts.WithSession(ctx, acc, func(b broker.Broker, sess broker.Session) error {
 		inst, err := b.Instrument(ctx, req.Token)
 		if err != nil {
 			return err
 		}
-		if err := checkInstrument(req.Ticket, inst); err != nil {
+		if err := checkConvertInstrument(req, inst); err != nil {
 			return err
 		}
 		callCtx, cancel := context.WithTimeout(ctx, callTimeout)
 		defer cancel()
-		out.Required, err = b.Margin(callCtx, sess, req.Ticket.order(inst, ""))
+		return b.Convert(callCtx, sess, broker.Convert{
+			Instrument: inst, Side: req.Side, Quantity: req.Quantity, From: req.From, To: req.To, Overnight: req.Overnight,
+		})
+	})
+	if err == nil {
+		s.log.Info("position converted", "account_id", acc.ID.Hex(), "token", req.Token, "from", req.From, "to", req.To)
+	}
+	s.ForgetReads(ctx, acc.ID.Hex())
+	return err
+}
+
+func (s *Service) Margin(ctx context.Context, userID, accountID string, tickets []Ticket) (MarginReply, error) {
+	for _, t := range tickets {
+		if err := CheckTicket(t); err != nil {
+			return MarginReply{}, err
+		}
+	}
+	acc, err := s.accounts.Resolve(ctx, userID, accountID)
+	if err != nil {
+		return MarginReply{}, err
+	}
+	var out MarginReply
+	err = s.accounts.WithSession(ctx, acc, func(b broker.Broker, sess broker.Session) error {
+		orders := make([]broker.Order, len(tickets))
+		for i, t := range tickets {
+			inst, err := b.Instrument(ctx, t.Token)
+			if err != nil {
+				return err
+			}
+			if err := checkInstrument(t, inst); err != nil {
+				return err
+			}
+			orders[i] = t.order(inst, "")
+		}
+		callCtx, cancel := context.WithTimeout(ctx, callTimeout)
+		defer cancel()
+		var err error
+		out.Required, err = b.Margin(callCtx, sess, orders)
 		return err
 	})
 	return out, err

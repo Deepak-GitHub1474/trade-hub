@@ -78,6 +78,15 @@ type Cancel struct {
 	Type    OrderType
 }
 
+type Convert struct {
+	Instrument Instrument
+	Side       Side
+	Quantity   int
+	From       Product
+	To         Product
+	Overnight  bool
+}
+
 type OrderStatus struct {
 	OrderID        string    `json:"order_id"`
 	OrderTag       string    `json:"order_tag,omitempty"`
@@ -164,7 +173,8 @@ type Broker interface {
 	Place(ctx context.Context, s Session, o Order) (string, error)
 	Modify(ctx context.Context, s Session, m Modify) error
 	Cancel(ctx context.Context, s Session, c Cancel) error
-	Margin(ctx context.Context, s Session, o Order) (float64, error)
+	Margin(ctx context.Context, s Session, orders []Order) (float64, error)
+	Convert(ctx context.Context, s Session, c Convert) error
 	Orders(ctx context.Context, s Session) ([]OrderStatus, error)
 	Trades(ctx context.Context, s Session) ([]Trade, error)
 	Positions(ctx context.Context, s Session) ([]Position, error)

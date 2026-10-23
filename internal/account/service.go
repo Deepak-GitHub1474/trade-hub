@@ -51,7 +51,7 @@ func NewService(repo *Repository, vault *Vault, brokers broker.Registry, rdb *re
 
 func (s *Service) Link(ctx context.Context, req LinkRequest) (View, error) {
 	clientID := strings.TrimSpace(req.Credentials["client_id"])
-	if err := checkUser(req.UserID); err != nil {
+	if err := CheckUser(req.UserID); err != nil {
 		return View{}, err
 	}
 	switch {
@@ -97,14 +97,14 @@ func (s *Service) List(ctx context.Context, userID string) ([]View, error) {
 }
 
 func (s *Service) Accounts(ctx context.Context, userID string) ([]Account, error) {
-	if err := checkUser(userID); err != nil {
+	if err := CheckUser(userID); err != nil {
 		return nil, err
 	}
 	return s.repo.List(ctx, userID)
 }
 
 func (s *Service) Unlink(ctx context.Context, userID, accountID string) error {
-	if err := checkUser(userID); err != nil {
+	if err := CheckUser(userID); err != nil {
 		return err
 	}
 	id, err := parseID(accountID)
@@ -120,7 +120,7 @@ func (s *Service) Unlink(ctx context.Context, userID, accountID string) error {
 }
 
 func (s *Service) Update(ctx context.Context, req UpdateRequest) (View, error) {
-	if err := checkUser(req.UserID); err != nil {
+	if err := CheckUser(req.UserID); err != nil {
 		return View{}, err
 	}
 	id, err := parseID(req.AccountID)
@@ -201,7 +201,7 @@ func (s *Service) forget(ctx context.Context, accountID string) {
 }
 
 func (s *Service) Resolve(ctx context.Context, userID, accountID string) (Account, error) {
-	if err := checkUser(userID); err != nil {
+	if err := CheckUser(userID); err != nil {
 		return Account{}, err
 	}
 	if accountID == "" {
@@ -357,7 +357,7 @@ func (s *Service) Connect(ctx context.Context, req ConnectRequest) (View, error)
 }
 
 func (s *Service) owned(ctx context.Context, userID, accountID string) (Account, broker.Broker, error) {
-	if err := checkUser(userID); err != nil {
+	if err := CheckUser(userID); err != nil {
 		return Account{}, nil, err
 	}
 	id, err := parseID(accountID)
@@ -415,7 +415,7 @@ func (s *Service) bind(a Account) []byte {
 	return []byte(a.ID.Hex() + "|" + a.UserID + "|" + a.Broker)
 }
 
-func checkUser(userID string) error {
+func CheckUser(userID string) error {
 	if !userIDPattern.MatchString(userID) {
 		return response.New(response.CodeBadRequest, "user_id is missing or invalid.")
 	}

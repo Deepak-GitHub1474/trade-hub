@@ -277,3 +277,48 @@ func TestReconcileDropsRemovedAccount(t *testing.T) {
 		t.Fatalf("orders of a removed account must be deleted, %d left", len(st.recs))
 	}
 }
+
+func TestConvert(t *testing.T) {
+	svc, _, b := setup(nil)
+	ctx := context.Background()
+	buy := ticket()
+	buy.Type, buy.Quantity = broker.Market, 5
+	if _, err := svc.Place(ctx, buy); err != nil {
+		t.Fatal(err)
+	}
+	req := ConvertRequest{UserID: "u1", Token: "NSE:EQ:INFY", Side: broker.Buy, Quantity: 3, From: broker.MIS, To: broker.CNC}
+	if err := svc.Convert(ctx, req); err != nil {
+		t.Fatal(err)
+	}
+	positions, _ := b.Positions(ctx, broker.Session{Token: "paper:T1"})
+	held := map[broker.Product]int{}
+	for _, p := range positions {
+		held[p.Product] = p.Quantity
+	}
+	if held[broker.MIS] != 2 || held[broker.CNC] != 3 {
+		t.Fatalf("want MIS 2 and CNC 3, got %v", held)
+	}
+
+	cases := []struct {
+		name string
+		edit func(*ConvertRequest)
+		code string
+	}{
+		{"same product", func(r *ConvertRequest) { r.To = broker.MIS }, response.CodeInvalidOrder},
+		{"nrml for equity", func(r *ConvertRequest) { r.To = broker.NRML }, response.CodeInvalidOrder},
+		{"zero quantity", func(r *ConvertRequest) { r.Quantity = 0 }, response.CodeInvalidOrder},
+		{"more than held", func(r *ConvertRequest) { r.Quantity = 9 }, broker.CodeRejected},
+		{"wrong side", func(r *ConvertRequest) { r.Side = broker.Sell }, broker.CodeRejected},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := req
+			tc.edit(&r)
+			err := svc.Convert(ctx, r)
+			var coded interface{ Code() string }
+			if !errors.As(err, &coded) || coded.Code() != tc.code {
+				t.Fatalf("want %s, got %v", tc.code, err)
+			}
+		})
+	}
+}

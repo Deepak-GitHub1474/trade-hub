@@ -65,9 +65,9 @@ func TestFundsBreakdown(t *testing.T) {
 func TestMargin(t *testing.T) {
 	a := portfolioServer(t)
 	inst := broker.Instrument{Exchange: "NFO", BrokerToken: "35003"}
-	got, err := a.Margin(context.Background(), broker.Session{Token: "t", Key: "k"}, broker.Order{
+	got, err := a.Margin(context.Background(), broker.Session{Token: "t", Key: "k"}, []broker.Order{{
 		Instrument: inst, Side: broker.Sell, Product: broker.NRML, Type: broker.StopMkt, Quantity: 75, TriggerPrice: 100,
-	})
+	}})
 	if err != nil || got != 14550.25 {
 		t.Fatalf("got %v %v", got, err)
 	}

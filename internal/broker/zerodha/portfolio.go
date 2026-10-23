@@ -4,6 +4,8 @@ import (
 	"context"
 	"math"
 	"net/http"
+	"net/url"
+	"strconv"
 
 	"trade-hub/internal/broker"
 )
@@ -110,11 +112,14 @@ func (z *Zerodha) Funds(ctx context.Context, s broker.Session) (broker.Funds, er
 	}, nil
 }
 
-func (z *Zerodha) Margin(ctx context.Context, s broker.Session, o broker.Order) (float64, error) {
-	leg := map[string]any{
-		"exchange": o.Instrument.Exchange, "tradingsymbol": o.Instrument.Symbol,
-		"transaction_type": string(o.Side), "variety": "regular", "product": string(o.Product),
-		"order_type": string(o.Type), "quantity": o.Quantity, "price": o.Price, "trigger_price": o.TriggerPrice,
+func (z *Zerodha) Margin(ctx context.Context, s broker.Session, orders []broker.Order) (float64, error) {
+	legs := make([]any, len(orders))
+	for i, o := range orders {
+		legs[i] = map[string]any{
+			"exchange": o.Instrument.Exchange, "tradingsymbol": o.Instrument.Symbol,
+			"transaction_type": string(o.Side), "variety": "regular", "product": string(o.Product),
+			"order_type": string(o.Type), "quantity": o.Quantity, "price": o.Price, "trigger_price": o.TriggerPrice,
+		}
 	}
 	var data struct {
 		Initial struct {
@@ -124,7 +129,7 @@ func (z *Zerodha) Margin(ctx context.Context, s broker.Session, o broker.Order) 
 			Total float64 `json:"total"`
 		} `json:"final"`
 	}
-	if err := z.do(ctx, s, http.MethodPost, marginPath, []any{leg}, &data); err != nil {
+	if err := z.do(ctx, s, http.MethodPost, marginPath, legs, &data); err != nil {
 		return 0, err
 	}
 	total := data.Final.Total
@@ -132,4 +137,17 @@ func (z *Zerodha) Margin(ctx context.Context, s broker.Session, o broker.Order) 
 		total = data.Initial.Total
 	}
 	return math.Round(total*100) / 100, nil
+}
+
+func (z *Zerodha) Convert(ctx context.Context, s broker.Session, c broker.Convert) error {
+	kind := "day"
+	if c.Overnight {
+		kind = "overnight"
+	}
+	form := url.Values{
+		"tradingsymbol": {c.Instrument.Symbol}, "exchange": {c.Instrument.Exchange},
+		"transaction_type": {string(c.Side)}, "position_type": {kind}, "quantity": {strconv.Itoa(c.Quantity)},
+		"old_product": {string(c.From)}, "new_product": {string(c.To)},
+	}
+	return z.do(ctx, s, http.MethodPut, positionsPath, form, nil)
 }
