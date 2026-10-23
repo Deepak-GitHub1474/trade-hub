@@ -11,7 +11,7 @@ docker compose up -d nats mongo redis
 set -a; . ./.env; set +a; go run ./cmd/trade-hub
 ```
 
-Put the generated key in `ENCRYPTION_KEY`. Set `BROKERS=angelone,paper` to enable the paper broker.
+Put the generated key in `ENCRYPTION_KEY`. Set `BROKERS=angelone,zerodha,paper` to enable Zerodha and the paper broker.
 
 Tests: `TEST_REDIS_URL=redis://127.0.0.1:6402/15 TEST_MONGO_URI=mongodb://127.0.0.1:27047 go test -race ./...` (Redis and Mongo tests skip without them).
 
