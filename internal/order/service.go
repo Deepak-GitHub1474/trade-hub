@@ -154,9 +154,17 @@ func (s *Service) Cancel(ctx context.Context, req CancelRequest) error {
 		return err
 	}
 	err = s.accounts.WithSession(ctx, acc, func(b broker.Broker, sess broker.Session) error {
+		c := broker.Cancel{OrderID: req.OrderID, Type: req.Type}
+		if req.Token != "" {
+			inst, err := b.Instrument(ctx, req.Token)
+			if err != nil {
+				return err
+			}
+			c.Instrument = inst
+		}
 		callCtx, cancel := context.WithTimeout(ctx, callTimeout)
 		defer cancel()
-		return b.Cancel(callCtx, sess, broker.Cancel{OrderID: req.OrderID, Type: req.Type})
+		return b.Cancel(callCtx, sess, c)
 	})
 	s.forgetBook(ctx, acc.ID.Hex())
 	return err

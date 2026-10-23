@@ -12,6 +12,7 @@ import (
 	"trade-hub/internal/basket"
 	"trade-hub/internal/broker"
 	"trade-hub/internal/broker/angel"
+	"trade-hub/internal/broker/groww"
 	"trade-hub/internal/broker/paper"
 	"trade-hub/internal/broker/zerodha"
 	"trade-hub/internal/bus"
@@ -116,6 +117,8 @@ func newBrokers(ctx context.Context, names []string, log *slog.Logger) (broker.R
 			reg[name] = paper.New()
 		case "zerodha":
 			reg[name] = zerodha.New(ctx, log)
+		case "groww":
+			reg[name] = groww.New(ctx, log)
 		default:
 			return nil, fmt.Errorf("unknown broker %q in BROKERS", name)
 		}
