@@ -184,3 +184,43 @@ func TestRedirectLogin(t *testing.T) {
 	}
 	svc.Unlink(ctx, user, view.ID)
 }
+
+func TestAccountIP(t *testing.T) {
+	svc, rdb := testService(t)
+	ctx := context.Background()
+	var dropped string
+	svc.OnChange(func(id string) { dropped = id })
+	user := "ip" + time.Now().Format("150405")
+
+	view, err := svc.Link(ctx, LinkRequest{UserID: user, Broker: "paper", Credentials: map[string]string{"client_id": "IP1"}})
+	if err != nil || view.IP != broker.IPv4 {
+		t.Fatalf("new account must default to ipv4: %+v %v", view, err)
+	}
+	id := view.ID
+	bad := "ipv5"
+	if _, err := svc.Update(ctx, UpdateRequest{UserID: user, AccountID: id, IP: &bad}); code(err) != response.CodeBadRequest {
+		t.Fatalf("invalid ip: want BAD_REQUEST, got %v", err)
+	}
+	v6 := broker.IPv6
+	if view, err = svc.Update(ctx, UpdateRequest{UserID: user, AccountID: id, IP: &v6}); err != nil || view.IP != broker.IPv6 {
+		t.Fatalf("ipv6 update: %+v %v", view, err)
+	}
+	if dropped != id {
+		t.Fatal("an ip change must restart the live stream")
+	}
+	if n, _ := rdb.Exists(ctx, database.AccountKey(database.KeySession, id)).Result(); n != 1 {
+		t.Fatal("an ip change must keep the broker session")
+	}
+	acc, err := svc.Resolve(ctx, user, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	if err := svc.WithSession(ctx, acc, func(_ broker.Broker, s broker.Session) error { got = s.IP; return nil }); err != nil || got != broker.IPv6 {
+		t.Fatalf("broker calls must use the account ip: %q %v", got, err)
+	}
+	dropped = ""
+	if _, err := svc.Update(ctx, UpdateRequest{UserID: user, AccountID: id, IP: &v6}); err != nil || dropped != "" {
+		t.Fatalf("same ip must not restart the stream: %v %q", err, dropped)
+	}
+}

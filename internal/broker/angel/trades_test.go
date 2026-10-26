@@ -22,7 +22,7 @@ func TestTradesBorrowTokenFromBook(t *testing.T) {
 	}))
 	defer srv.Close()
 	c := &catalog{byBroker: map[string]string{"NSE|10666": "NSE:EQ:PNB"}}
-	a := &Angel{http: srv.Client(), base: srv.URL, catalog: c}
+	a := &Angel{net: broker.NewNetwork(0), base: srv.URL, catalog: c}
 	rows, err := a.Trades(context.Background(), broker.Session{Token: "t", Key: "k"})
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("got %v %v", rows, err)

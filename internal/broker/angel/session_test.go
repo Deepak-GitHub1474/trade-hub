@@ -58,7 +58,7 @@ func TestConnectChecksClient(t *testing.T) {
 		w.Write([]byte(`{"status":true,"message":"SUCCESS","errorcode":"","data":{"clientcode":"A1"}}`))
 	}))
 	defer srv.Close()
-	a := &Angel{http: srv.Client(), base: srv.URL, catalog: &catalog{}}
+	a := &Angel{net: broker.NewNetwork(0), base: srv.URL, catalog: &catalog{}}
 	ctx := context.Background()
 
 	sess, err := a.Connect(ctx, broker.Credentials{"client_id": "a1", "api_key": "key"}, map[string]string{"auth_token": "tok"})

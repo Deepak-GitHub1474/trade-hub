@@ -28,7 +28,7 @@ type frame struct {
 }
 
 func (a *Angel) Stream(ctx context.Context, s broker.Session, onUpdate func(broker.OrderStatus)) error {
-	dialer := websocket.Dialer{HandshakeTimeout: handshakeWait, Proxy: http.ProxyFromEnvironment}
+	dialer := websocket.Dialer{HandshakeTimeout: handshakeWait, Proxy: http.ProxyFromEnvironment, NetDialContext: a.net.Dial(s.IP)}
 	conn, res, err := dialer.DialContext(ctx, streamURL, http.Header{"Authorization": {"Bearer " + s.Token}})
 	if err != nil {
 		if res != nil && (res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden) {

@@ -34,7 +34,7 @@ func portfolioServer(t *testing.T) *Angel {
 		}
 	}))
 	t.Cleanup(srv.Close)
-	return &Angel{http: srv.Client(), base: srv.URL, catalog: &catalog{}}
+	return &Angel{net: broker.NewNetwork(0), base: srv.URL, catalog: &catalog{}}
 }
 
 func TestPositionsCarryForward(t *testing.T) {

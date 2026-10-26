@@ -29,16 +29,14 @@ var (
 )
 
 type Angel struct {
-	http    *http.Client
+	net     *broker.Network
 	base    string
 	catalog *catalog
 }
 
 func New(ctx context.Context, log *slog.Logger) *Angel {
-	t := http.DefaultTransport.(*http.Transport).Clone()
-	t.MaxIdleConnsPerHost = 32
-	a := &Angel{http: &http.Client{Transport: t}, base: baseURL, catalog: &catalog{}}
-	go a.catalog.run(ctx, a.http, log.With("module", "angelone"))
+	a := &Angel{net: broker.NewNetwork(0), base: baseURL, catalog: &catalog{}}
+	go a.catalog.run(ctx, a.net.Client(broker.IPv4), log.With("module", "angelone"))
 	return a
 }
 
@@ -129,7 +127,7 @@ func (a *Angel) do(ctx context.Context, s broker.Session, method, path string, b
 		return err
 	}
 	headers(req.Header, s)
-	res, err := a.http.Do(req)
+	res, err := a.net.Client(s.IP).Do(req)
 	if err != nil {
 		return broker.Unavailable("Angel One is not reachable right now.")
 	}

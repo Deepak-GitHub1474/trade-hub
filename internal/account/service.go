@@ -131,7 +131,7 @@ func (s *Service) Update(ctx context.Context, req UpdateRequest) (View, error) {
 	if err != nil {
 		return View{}, notFound(err)
 	}
-	if req.AccountTag == nil && req.Credentials == nil {
+	if req.AccountTag == nil && req.IP == nil && req.Credentials == nil {
 		return View{}, response.New(response.CodeBadRequest, "Nothing to update.")
 	}
 	set := bson.M{"updated_at": time.Now().UTC()}
@@ -141,6 +141,14 @@ func (s *Service) Update(ctx context.Context, req UpdateRequest) (View, error) {
 			return View{}, response.New(response.CodeBadRequest, fmt.Sprintf("account_tag can be at most %d characters.", maxAccountTag))
 		}
 		a.AccountTag, set["account_tag"] = tag, tag
+	}
+	ipChanged := false
+	if req.IP != nil {
+		if *req.IP != broker.IPv4 && *req.IP != broker.IPv6 {
+			return View{}, response.New(response.CodeBadRequest, "ip must be ipv4 or ipv6.")
+		}
+		ipChanged = *req.IP != a.ip()
+		a.IP, set["ip"] = *req.IP, *req.IP
 	}
 	var sess broker.Session
 	if req.Credentials != nil {
@@ -160,6 +168,8 @@ func (s *Service) Update(ctx context.Context, req UpdateRequest) (View, error) {
 	if req.Credentials != nil {
 		s.forget(ctx, req.AccountID)
 		s.store(ctx, a, sess)
+	} else if ipChanged && s.changed != nil {
+		s.changed(req.AccountID)
 	}
 	s.log.Info("account updated", "user_id", req.UserID, "account_id", req.AccountID, "credentials", req.Credentials != nil)
 	return s.view(ctx, a), nil
@@ -229,6 +239,7 @@ func (s *Service) WithSession(ctx context.Context, a Account, call func(broker.B
 	if err != nil {
 		return err
 	}
+	sess.IP = a.ip()
 	err = call(b, sess)
 	if !broker.Is(err, broker.CodeSessionExpired) {
 		return err
@@ -237,6 +248,7 @@ func (s *Service) WithSession(ctx context.Context, a Account, call func(broker.B
 	if sess, err = s.session(ctx, a, b); err != nil {
 		return err
 	}
+	sess.IP = a.ip()
 	return call(b, sess)
 }
 

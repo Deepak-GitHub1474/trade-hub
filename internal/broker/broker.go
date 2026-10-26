@@ -45,6 +45,7 @@ type Session struct {
 	Token     string    `json:"token"`
 	Key       string    `json:"key"`
 	ExpiresAt time.Time `json:"expires_at"`
+	IP        string    `json:"-"`
 }
 
 type Instrument struct {
