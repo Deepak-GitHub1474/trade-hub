@@ -75,8 +75,9 @@ type Modify struct {
 }
 
 type Cancel struct {
-	OrderID string
-	Type    OrderType
+	OrderID    string
+	Type       OrderType
+	Instrument Instrument
 }
 
 type OrderStatus struct {

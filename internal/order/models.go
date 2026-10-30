@@ -75,6 +75,7 @@ type CancelRequest struct {
 	AccountID string           `json:"account_id"`
 	OrderID   string           `json:"order_id"`
 	Type      broker.OrderType `json:"type"`
+	Token     string           `json:"token"`
 }
 
 type ListRequest struct {
