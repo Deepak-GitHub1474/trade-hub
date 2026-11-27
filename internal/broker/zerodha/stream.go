@@ -29,11 +29,8 @@ type message struct {
 func (z *Zerodha) Stream(ctx context.Context, s broker.Session, onUpdate func(broker.OrderStatus)) error {
 	q := url.Values{"api_key": {s.Key}, "access_token": {s.Token}}
 	dialer := websocket.Dialer{HandshakeTimeout: handshakeWait, Proxy: http.ProxyFromEnvironment, NetDialContext: z.net.Dial(s.IP)}
-	conn, res, err := dialer.DialContext(ctx, z.stream+"?"+q.Encode(), nil)
+	conn, _, err := dialer.DialContext(ctx, z.stream+"?"+q.Encode(), nil)
 	if err != nil {
-		if res != nil && (res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden) {
-			return broker.SessionExpired("Zerodha order stream refused the session.")
-		}
 		return broker.Unavailable("Zerodha order stream is not reachable.")
 	}
 	defer conn.Close()
