@@ -71,8 +71,14 @@ func (z *Zerodha) Holdings(ctx context.Context, s broker.Session) ([]broker.Hold
 	}
 	out := make([]broker.Holding, 0, len(rows))
 	for _, r := range rows {
+		token := z.catalog.canonical(r.Exchange, r.InstrumentToken)
+		if token == "" && r.Exchange == "BSE" {
+			if inst, err := z.catalog.instrument("NSE:" + broker.KindEquity + ":" + r.TradingSymbol); err == nil {
+				token = inst.Token
+			}
+		}
 		out = append(out, broker.Holding{
-			Token: z.catalog.canonical(r.Exchange, r.InstrumentToken), Exchange: r.Exchange, Symbol: r.TradingSymbol,
+			Token: token, Exchange: r.Exchange, Symbol: r.TradingSymbol,
 			ISIN: r.ISIN, Quantity: r.Quantity + r.CollateralQuantity, T1Quantity: r.T1Quantity,
 			AveragePrice: r.AveragePrice, LastPrice: r.LastPrice, ClosePrice: r.ClosePrice, PnL: r.PnL,
 		})
